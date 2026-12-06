@@ -1,0 +1,7 @@
+node_modules/
+.next/
+.vercel/
+public/index.html
+public/assets/
+.env*
+!.env.example
