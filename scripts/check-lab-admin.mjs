@@ -1,0 +1,205 @@
+import assert from 'node:assert/strict';
+import { spawn } from 'node:child_process';
+import { once } from 'node:events';
+import { createServer } from 'node:http';
+import { fileURLToPath } from 'node:url';
+
+// Local-only smoke test: all accounts, sessions, and writes exist in this fixture.
+// Prerequisite: npm run build. The script never contacts a real Supabase project.
+const host = '127.0.0.1';
+const root = fileURLToPath(new URL('../', import.meta.url));
+const postId = '31000000-0000-4000-8000-000000000001';
+const newPostId = '31000000-0000-4000-8000-000000000002';
+const seededTitle = '저장된 생활습관 아티클';
+const rows = [{
+  id: postId, section: 'articles', title: seededTitle, body: '일상에서 작은 실천을 하나씩 기록합니다.',
+  checkout_url: null, published: true, created_at: '2026-12-01T00:00:00Z',
+}];
+const encode = (data) => Buffer.from(JSON.stringify(data)).toString('base64url');
+const accounts = ['admin', 'member'].map((role, i) => {
+  const user = {
+    id: `32000000-0000-4000-8000-00000000000${i + 1}`, email: `${role}@example.test`,
+    aud: 'authenticated', role: 'authenticated', is_anonymous: false,
+    app_metadata: { provider: 'email' }, user_metadata: {}, created_at: '2026-12-01T00:00:00Z',
+  };
+  const exp = Math.floor(Date.now() / 1000) + 3600;
+  const token = `${encode({ alg: 'HS256', typ: 'JWT' })}.${encode({ sub: user.id, exp, amr: [{ method: 'password' }] })}.Zml4dHVyZQ`;
+  return { role, user, token, cookie: `sb-127-auth-token=base64-${encode({
+    access_token: token, refresh_token: 'fixture', expires_at: exp, user,
+  })}` };
+});
+const [admin, member] = accounts;
+const writes = [];
+
+async function fixture(req, res) {
+  const { pathname, searchParams: query } = new URL(req.url, `http://${host}`);
+  const current = accounts.find(({ token }) => req.headers.authorization === `Bearer ${token}`);
+  const send = (data, status = 200) => {
+    res.writeHead(status, { 'Content-Type': 'application/json' });
+    res.end(JSON.stringify(data));
+  };
+  if (pathname === '/auth/v1/user') return current ? send(current.user) : send({ message: 'Not authenticated' }, 401);
+  if (pathname === '/rest/v1/lab_admins') return send(current?.role === 'admin' ? [{ user_id: current.user.id }] : []);
+  if (pathname !== '/rest/v1/lab_posts') return send([]);
+  const matchingRows = rows.filter(({ id, section, published }) =>
+    (!query.has('id') || query.get('id') === `eq.${id}`)
+    && (!query.has('section') || query.get('section') === `eq.${section}`)
+    && (current?.role === 'admin' || published)
+    && (!query.has('published') || published));
+  if (req.method === 'PATCH' || req.method === 'POST') {
+    if (current?.role !== 'admin') return send({ message: 'Only admins may edit fixture posts' }, 403);
+    let body = '';
+    for await (const chunk of req) body += chunk;
+    const update = JSON.parse(body);
+    if (req.method === 'POST') {
+      const id = newPostId;
+      rows.push({ id, ...update, created_at: '2026-12-07T00:00:00Z' });
+      writes.push({ id, update });
+      return send([{ id }], 201);
+    }
+    writes.push({ id: query.get('id'), section: query.get('section'), update });
+    for (const row of matchingRows) Object.assign(row, update);
+    return send(matchingRows.map(({ id }) => ({ id })));
+  }
+  return send(matchingRows.map((row) => Object.fromEntries(
+    (query.get('select') ?? '*').split(',').map((key) => [key, row[key]]),
+  )));
+}
+
+async function listen(server) {
+  await new Promise((resolve, reject) => {
+    server.once('error', reject);
+    server.listen(0, host, resolve);
+  });
+  return server.address().port;
+}
+
+const stub = createServer((req, res) => fixture(req, res).catch((error) => {
+  console.error('Fixture error:', error.message);
+  if (!res.headersSent) res.writeHead(500);
+  res.end();
+}));
+let app;
+try {
+  const dbPort = await listen(stub);
+  const heldPort = createServer();
+  const appPort = await listen(heldPort);
+  await new Promise((resolve) => heldPort.close(resolve));
+  const origin = `http://${host}:${appPort}`;
+  app = spawn(process.execPath, ['node_modules/next/dist/bin/next', 'start', '--hostname', host, '--port', String(appPort)], {
+    cwd: root, stdio: ['ignore', 'pipe', 'pipe'], windowsHide: true,
+    env: { ...process.env, LAB_SITE_URL: origin, NEXT_PUBLIC_SUPABASE_URL: `http://${host}:${dbPort}`,
+      NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY: 'local-fixture', LAB_ARTICLE_PREVIEW: 'false' },
+  });
+  app.stderr.pipe(process.stderr);
+  const check = (path, account, options = {}) => fetch(new URL(path, origin), {
+    ...options, redirect: 'manual', signal: AbortSignal.timeout(7000),
+    headers: { ...options.headers, ...(account ? { cookie: account.cookie } : {}) },
+  });
+  let ready;
+  for (let i = 0; i < 40 && !ready && app.exitCode === null; i++) {
+    ready = await check('/robots.txt').catch(() => null);
+    if (!ready) await new Promise((resolve) => setTimeout(resolve, 250));
+  }
+  assert.ok(ready, 'Local Next.js server did not start. Run npm run build first.');
+
+  for (const [category, marker] of [
+    ['articles', '검색·공유 텍스트 미리보기'],
+    ['challenges', '검색·공유 텍스트 미리보기'],
+    ['store', '스토어 상품 카드 미리보기'],
+  ]) {
+    const res = await check(`/lab/admin?view=${category}&new=1`, admin);
+    assert.equal(res.status, 200);
+    const html = await res.text();
+    assert.match(html, /SEO·AEO·GEO 작성 도우미/);
+    assert.ok(html.includes(marker), `Missing ${category} preview`);
+    assert.ok(html.includes(`name="section" value="${category}"`));
+    assert.equal(html.includes('name="checkout_url"'), category === 'store');
+    assert.match(html, /초안 저장/);
+    assert.match(html, /공개 게시/);
+  }
+  console.log('PASS category editors and preview modes');
+
+  const editorPath = `/lab/admin?view=articles&edit=${postId}`;
+  const editing = await check(editorPath, admin);
+  assert.equal(editing.status, 200);
+  const editHtml = await editing.text();
+  assert.ok(editHtml.includes(`name="title" value="${seededTitle}"`), 'Saved title is not in the editor');
+  assert.ok(editHtml.includes('현재 공개 글 보기'), 'Published article link is missing');
+
+  // Submit the same progressive-enhancement form a browser receives with JS disabled.
+  function actionData(html, values) {
+    const editForm = html.match(/<form\b[^>]*class="admin-post-editor"[^>]*>[\s\S]*?<\/form>/)?.[0];
+    assert.ok(editForm, 'Editor form not found');
+    const actionFields = [...editForm.matchAll(/<input\b[^>]*>/g)].map(([tag]) =>
+      [tag.match(/\bname="([^"]+)"/)?.[1], tag.match(/\bvalue="([^"]*)"/)?.[1] ?? '']);
+    const form = new FormData();
+    for (const [name, value] of actionFields) {
+      if (name?.startsWith('$ACTION_')) form.append(name, value.replace(/&quot;|&amp;|&#x27;|&lt;|&gt;/g,
+        (entity) => ({ '&quot;': '"', '&amp;': '&', '&#x27;': "'", '&lt;': '<', '&gt;': '>' })[entity]));
+    }
+    assert.ok([...form].length, 'React form action fields not found');
+    for (const [key, value] of Object.entries(values)) form.set(key, value);
+    return form;
+  }
+  const postForm = (path, account, html, values) =>
+    check(path, account, { method: 'POST', body: actionData(html, values), headers: { origin } });
+  const submit = (account, overrides) => postForm(editorPath, account, editHtml, {
+    id: postId, section: 'articles', title: '수정한 검색 제목',
+    body: '첫 문단에서 독자의 질문에 답합니다.', intent: 'draft', ...overrides,
+  });
+  const saved = await submit(admin);
+  assert.equal(saved.status, 303, (await saved.text()).slice(0, 150));
+  assert.match(saved.headers.get('location') ?? '', /result=draft/);
+  assert.deepEqual(writes, [{ id: `eq.${postId}`, section: 'eq.articles', update: {
+    title: '수정한 검색 제목', body: '첫 문단에서 독자의 질문에 답합니다.', checkout_url: null, published: false,
+  } }]);
+  const reloaded = await check(editorPath, admin);
+  assert.ok((await reloaded.text()).includes('name="title" value="수정한 검색 제목"'));
+  console.log('PASS saved article loads and draft edit persists');
+
+  const unfinished = await submit(admin, { intent: 'publish', body: '[작성할 내용]' });
+  assert.equal(unfinished.status, 200);
+  assert.match(await unfinished.text(), /본문의 \[작성할 내용\]을 모두 채운 뒤 게시해 주세요/);
+  assert.equal(writes.length, 1, 'An unfinished template must not be published');
+  const published = await submit(admin, { intent: 'publish' });
+  assert.equal(published.status, 303);
+  assert.match(published.headers.get('location') ?? '', /result=published/);
+  assert.equal(writes.length, 2);
+  assert.equal(writes[1].update.published, true);
+  const publicPage = await check(`/lab/articles/${postId}`);
+  assert.equal(publicPage.status, 200);
+  assert.match(await publicPage.text(), /수정한 검색 제목/);
+  console.log('PASS unfinished template blocked and completed content publishes');
+
+  for (const account of [undefined, member]) {
+    const denied = await check(editorPath, account);
+    assert.equal(denied.status, 307);
+    assert.equal(denied.headers.get('location'), '/lab/login?target=admin');
+    const deniedSave = await submit(account);
+    assert.ok([303, 307].includes(deniedSave.status));
+    assert.match(deniedSave.headers.get('location') ?? '', /\/lab\/login\?target=admin/);
+  }
+  assert.equal(writes.length, 2);
+  console.log('PASS anonymous and member read/write access denied');
+
+  const newPath = '/lab/admin?view=articles&new=1';
+  const newEditor = await check(newPath, admin);
+  assert.equal(newEditor.status, 200);
+  const created = await postForm(newPath, admin, await newEditor.text(), {
+    section: 'articles', title: '새 초안', body: '공개 전 점검입니다.', intent: 'draft',
+  });
+  assert.equal(created.status, 303);
+  assert.match(created.headers.get('location') ?? '', new RegExp(`edit=${newPostId}&result=draft`));
+  assert.equal(writes.length, 3);
+  assert.equal(writes[2].update.published, false);
+  assert.equal((await check(`/lab/articles/${newPostId}`)).status, 404);
+  console.log('PASS new article saves as a private draft');
+} finally {
+  if (app && app.exitCode === null) {
+    const closed = once(app, 'exit');
+    app.kill();
+    await closed;
+  }
+  await new Promise((resolve) => stub.close(resolve));
+}

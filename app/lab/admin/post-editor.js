@@ -1,0 +1,84 @@
+'use client';
+
+import { useActionState, useRef, useState } from 'react';
+import { labCanonicalOrigin, labMetadata } from '../../../lib/lab-seo';
+import { inspectWriting, writingGuides } from '../../../lib/lab-writing';
+import { savePost } from '../actions';
+
+export default function PostEditor({ section, post }) {
+  const [title, setTitle] = useState(post?.title ?? '');
+  const [body, setBody] = useState(post?.body ?? '');
+  const [checkout, setCheckout] = useState(post?.checkout_url ?? '');
+  const [state, action, pending] = useActionState(savePost, null);
+  const bodyInput = useRef(null);
+  const store = section === 'store';
+  const guide = writingGuides[section];
+  const result = inspectWriting(title.trim(), body.trim(), section);
+  const publishedPath = post?.published ? (store ? '/lab/store' : `/lab/${section}/${post.id}`) : null;
+  const metadata = !store && labMetadata({
+    path: post ? `/lab/${section}/${post.id}` : `/lab/${section}`,
+    title: title.trim() || '글 제목', description: result.description,
+  });
+
+  function insertTemplate() {
+    if (body.trim()) return;
+    const sections = guide.sections.map((heading) => `${store ? '' : '## '}${heading}\n[작성할 내용]`);
+    setBody(['[작성할 내용]', ...sections].join('\n\n'));
+    bodyInput.current?.focus();
+  }
+
+  return <form action={action} className="admin-post-editor">
+    {post && <input type="hidden" name="id" value={post.id} />}
+    <input type="hidden" name="section" value={section} />
+    <div className="admin-editor-grid">
+      <div>
+        <p className="admin-editor-intent">{guide.prompt}</p>
+        <label>제목<input name="title" value={title} onChange={(e) => setTitle(e.target.value)} placeholder={guide.titleExample} maxLength={120} required /></label>
+        <div className="admin-editor-body-head">
+          <label htmlFor="lab-post-body">본문</label>
+          <button className="lab-secondary" type="button" onClick={insertTemplate} disabled={Boolean(body.trim()) || pending}>작성 틀 넣기</button>
+        </div>
+        <textarea id="lab-post-body" ref={bodyInput} name="body" value={body} onChange={(e) => setBody(e.target.value)}
+          rows={13} maxLength={24000} aria-describedby="lab-post-body-help" required />
+        <p className="admin-editor-hint" id="lab-post-body-help">{store ? '첫 문단에 상품 구성과 이용 방법을 적고, 구매는 유사나에서 진행된다고 안내하세요.' :
+          <>첫 문단에서 독자의 질문에 바로 답하세요. 새 줄에 <code>## 소제목</code>을 입력하면 공개 상세의 목차에 표시됩니다.</>}</p>
+        {store && <label>유사나 구매 링크<input name="checkout_url" type="url" value={checkout} onChange={(e) => setCheckout(e.target.value)} maxLength={2048} required /></label>}
+      </div>
+
+      <aside className="admin-writing-guide" aria-label="SEO·AEO·GEO 작성 도우미">
+        <h3>SEO·AEO·GEO 작성 도우미</h3>
+        <section className="admin-search-preview" aria-label={store ? '상품 카드 미리보기' : '검색·공유 텍스트 미리보기'}>
+          <h4>{store ? '스토어 상품 카드 미리보기' : '검색·공유 텍스트 미리보기'}</h4>
+          <small>{publishedPath ? `${labCanonicalOrigin}${publishedPath}` : store ? `${labCanonicalOrigin}/lab/store` : '게시하면 글 주소가 생성됩니다.'}</small>
+          <strong>{store ? title.trim() || '상품 제목' : metadata.title}</strong>
+          <p className={store ? 'lab-copy' : undefined}>{store ? body.trim() || '상품 소개를 입력해 주세요.' : metadata.description || '본문을 입력하면 검색 설명이 표시됩니다.'}</p>
+          <p className="admin-editor-hint">{store ? '개별 검색 페이지가 없는 상품은 스토어 목록에 표시됩니다.' :
+            '현재 사이트가 제공하는 제목과 설명입니다. 검색 서비스는 실제 표시 문구를 바꿀 수 있습니다.'}</p>
+        </section>
+        <h4>입력한 글에서 확인한 항목</h4>
+        <dl className="admin-writing-checks">
+          <div><dt>SEO · 주제가 드러나는 제목</dt><dd>{result.hasSpecificTitle ? '입력됨 · 주제가 구체적인지 확인' : '제목 보완 권장'}</dd></div>
+          <div><dt>AEO · 첫 문단의 핵심 답변</dt><dd>{result.hasLead ? '첫 문단 확인 · 바로 답하는지 점검' : '첫 문단에 핵심 답변 추가 권장'}</dd></div>
+          {!store && <div><dt>AEO · 읽기 쉬운 소제목</dt><dd>{result.headings.length ? `${result.headings.length}개 감지` : '소제목 추가 권장'}</dd></div>}
+          <div><dt>GEO · 근거와 출처</dt><dd>{result.hasSource ? '출처 표기 감지 · 실제 근거인지 확인' : '사실이나 수치에는 확인한 출처 표시 권장'}</dd></div>
+        </dl>
+        <h4>이 카테고리에서 확인할 내용</h4>
+        <ul>{guide.checks.map((item) => <li key={item}>{item}</li>)}</ul>
+        {body.includes('[작성할 내용]') && <p className="admin-editor-hint">작성 틀의 빈칸을 모두 채우면 게시할 수 있습니다. 작성 중인 글은 초안으로 저장하세요.</p>}
+        <p className="admin-editor-hint">작성 참고용입니다. 근거의 정확성, 검색 순위, AI 인용을 판정하거나 보장하지 않습니다.</p>
+      </aside>
+    </div>
+    {state?.error && <p className="admin-editor-error" role="alert">{state.error}</p>}
+    <div className="admin-editor-actions">
+      {post?.published ? <>
+        <button name="intent" value="publish" disabled={pending}>게시 내용 저장</button>
+        <button className="lab-secondary" name="intent" value="draft" disabled={pending}>공개 내리고 초안 저장</button>
+      </> : <>
+        <button className="lab-secondary" name="intent" value="draft" disabled={pending}>초안 저장</button>
+        <button name="intent" value="publish" disabled={pending}>공개 게시</button>
+      </>}
+      {publishedPath && <a href={publishedPath} target="_blank" rel="noopener noreferrer">{store ? '공개 스토어 보기 ↗' : '현재 공개 글 보기 ↗'}</a>}
+      {pending && <span role="status">저장 중…</span>}
+    </div>
+  </form>;
+}

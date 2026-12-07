@@ -1,5 +1,6 @@
 import { labPublicClient, sections } from '../../lib/lab';
 import './lab.css';
+import '../../public/routines.css';
 
 export const metadata = { title: '28데이즈랩', description: '28데이즈랩 아티클, 챌린지, 스토어, 마이노트' };
 export const dynamic = 'force-dynamic';
@@ -13,6 +14,9 @@ export default async function LabLayout({ children }) {
       <nav aria-label="28데이즈랩 메뉴">{menu.map(({ id, section, label }) => <a key={id} href={`/lab/${section}`}>{label}</a>)}</nav>
     </header>
     {children}
-    <footer><a href="/">지구랩 홈</a><a href="/lab/admin">관리자</a></footer>
+    <footer className="lab-footer">
+      <div className="lab-footer-brand"><a href="/lab">28DAYSLAB</a><small>© {new Date().getFullYear()} 28DAYSLAB</small></div>
+      <nav aria-label="하단 메뉴"><a href="/">지구랩 홈</a><a href="/lab/admin">관리자</a></nav>
+    </footer>
   </div>;
 }

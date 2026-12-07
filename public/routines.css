@@ -1,0 +1,25 @@
+.routine-section { padding: clamp(40px, 6vw, 80px) 0; color: #0b0b0b; }
+.routine-heading { margin-bottom: 28px; text-align: center; }
+.routine-heading h2 { margin: 0; font-size: clamp(24px, 3vw, 38px); font-weight: 800; letter-spacing: -.045em; }
+.routine-more { margin-top: 22px; text-align: center; }
+.routine-more a, .routine-back { color: #555; font-size: 14px; text-underline-offset: 4px; }
+.routine-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 16px; }
+.routine-card { box-sizing: border-box; min-height: 116px; padding: clamp(14px, 2.4vw, 30px); border: 1px solid #deded9; border-radius: 16px; background: white; color: #0b0b0b; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px; text-align: center; text-decoration: none; transition: background .2s, border-color .2s; }
+a.routine-card:hover { background: #a3ff5e; border-color: #0b0b0b; }
+a.routine-card[aria-current="page"] { border-color: #2965ff; }
+a.routine-card:focus-visible, .routine-more a:focus-visible, .routine-back:focus-visible, .routine-purchase:focus-visible { outline: 3px solid #2965ff; outline-offset: 4px; }
+.routine-number { font-size: 11px; letter-spacing: .12em; color: #5b5b55; }
+.routine-card .routine-name { font-size: clamp(18px, 2.2vw, 28px); font-weight: 800; letter-spacing: -.05em; word-break: keep-all; }
+.routine-kicker { margin: 32px 0 20px; color: #555; font-size: 14px; }
+.routine-detail-grid { display: grid; grid-template-columns: 1fr 1fr; gap: clamp(24px, 5vw, 64px); align-items: center; }
+.routine-cover { min-height: clamp(160px, 27vw, 320px); }
+.lab .routine-cover .routine-name { margin: 0; font-size: clamp(32px, 5vw, 60px); }
+.routine-info p, .routine-info li { line-height: 1.9; word-break: keep-all; }
+.routine-info ol { padding-left: 22px; }
+.routine-notice { border-top: 1px solid #deded9; padding-top: 20px; color: #666; font-size: 14px; }
+.routine-notice .routine-purchase { display: inline-flex; align-items: center; min-height: 44px; padding: 10px 18px; border: 0; border-radius: 999px; background: #285ff5; color: #fff; text-decoration: none; font: inherit; font-weight: 700; }
+.routine-notice .routine-purchase:disabled { background: #e7e7e1; color: #555; cursor: not-allowed; }
+.routine-related { margin-top: 64px; }
+.routine-related h2 { margin-bottom: 24px; }
+@media (max-width: 700px) { .routine-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; } .routine-detail-grid { grid-template-columns: 1fr; } }
+@media (prefers-reduced-motion: reduce) { .routine-card { transition: none; } }
