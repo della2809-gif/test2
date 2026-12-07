@@ -10,10 +10,22 @@ const host = '127.0.0.1';
 const root = fileURLToPath(new URL('../', import.meta.url));
 const postId = '31000000-0000-4000-8000-000000000001';
 const newPostId = '31000000-0000-4000-8000-000000000002';
+const sleepPostId = '31000000-0000-4000-8000-000000000003';
+const draftRoutineId = '31000000-0000-4000-8000-000000000004';
+const sleepPostTitle = '수면리듬 안내 테스트';
+const sleepBody = '관리자에서 게시한 수면 루틴 본문입니다.';
+const draftRoutineBody = '이 루틴의 미공개 초안 본문입니다.';
+const sleepCheckout = 'https://www.usana.com/s/test-example-checkout';
 const seededTitle = '저장된 생활습관 아티클';
 const rows = [{
   id: postId, section: 'articles', title: seededTitle, body: '일상에서 작은 실천을 하나씩 기록합니다.',
   checkout_url: null, published: true, created_at: '2026-12-01T00:00:00Z',
+}, {
+  id: sleepPostId, section: 'store', title: sleepPostTitle, body: sleepBody,
+  checkout_url: sleepCheckout, routine_slug: 'sleep', published: true, created_at: '2026-12-02T00:00:00Z',
+}, {
+  id: draftRoutineId, section: 'store', title: '식사 루틴 초안', body: draftRoutineBody,
+  checkout_url: 'https://www.usana.com/s/test-draft-checkout', routine_slug: 'meal', published: false, created_at: '2026-12-03T00:00:00Z',
 }];
 const encode = (data) => Buffer.from(JSON.stringify(data)).toString('base64url');
 const accounts = ['admin', 'member'].map((role, i) => {
@@ -41,9 +53,10 @@ async function fixture(req, res) {
   if (pathname === '/auth/v1/user') return current ? send(current.user) : send({ message: 'Not authenticated' }, 401);
   if (pathname === '/rest/v1/lab_admins') return send(current?.role === 'admin' ? [{ user_id: current.user.id }] : []);
   if (pathname !== '/rest/v1/lab_posts') return send([]);
-  const matchingRows = rows.filter(({ id, section, published }) =>
+  const matchingRows = rows.filter(({ id, section, published, routine_slug }) =>
     (!query.has('id') || query.get('id') === `eq.${id}`)
     && (!query.has('section') || query.get('section') === `eq.${section}`)
+    && (!query.has('routine_slug') || query.get('routine_slug') === `eq.${routine_slug}`)
     && (current?.role === 'admin' || published)
     && (!query.has('published') || published));
   if (req.method === 'PATCH' || req.method === 'POST') {
@@ -195,6 +208,29 @@ try {
   assert.equal(writes[2].update.published, false);
   assert.equal((await check(`/lab/articles/${newPostId}`)).status, 404);
   console.log('PASS new article saves as a private draft');
+
+  const routineEditorPath = `/lab/admin?view=store&edit=${sleepPostId}`;
+  const routineEditor = await check(routineEditorPath, admin);
+  assert.equal(routineEditor.status, 200);
+  const routineEditorHtml = await routineEditor.text();
+  assert.match(routineEditorHtml, /<select[^>]*name="routine_slug"/);
+  const selected = [...routineEditorHtml.matchAll(/<option\b[^>]*>/g)]
+    .some(([option]) => option.includes('value="sleep"') && /\sselected(?:=""|\s|>)/.test(option));
+  assert.ok(selected, 'Assigned routine is selected in the admin editor');
+
+  const sleepPage = await check('/lab/store/sleep');
+  assert.equal(sleepPage.status, 200);
+  const sleepHtml = await sleepPage.text();
+  assert.ok(sleepHtml.includes(sleepPostTitle) && sleepHtml.includes(sleepBody));
+  assert.ok(sleepHtml.includes(`href="${sleepCheckout}"`), 'The published post checkout is linked');
+  for (const slug of ['meal', 'rest']) {
+    const otherPage = await check(`/lab/store/${slug}`);
+    assert.equal(otherPage.status, 200);
+    const otherHtml = await otherPage.text();
+    assert.ok(!otherHtml.includes(sleepBody) && !otherHtml.includes(draftRoutineBody), 'Unrelated and draft bodies must not appear');
+    assert.ok(!otherHtml.includes(sleepCheckout) && !otherHtml.includes('test-draft-checkout'), 'Unrelated and draft checkout links must not appear');
+  }
+  console.log('PASS assigned store post and checkout appear only on the linked public routine page');
 } finally {
   if (app && app.exitCode === null) {
     const closed = once(app, 'exit');

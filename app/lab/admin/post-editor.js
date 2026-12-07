@@ -3,20 +3,23 @@
 import { useActionState, useRef, useState } from 'react';
 import { labCanonicalOrigin, labMetadata } from '../../../lib/lab-seo';
 import { inspectWriting, writingGuides } from '../../../lib/lab-writing';
+import { routines } from '../../../lib/routines';
 import { savePost } from '../actions';
 
 export default function PostEditor({ section, post }) {
   const [title, setTitle] = useState(post?.title ?? '');
   const [body, setBody] = useState(post?.body ?? '');
   const [checkout, setCheckout] = useState(post?.checkout_url ?? '');
+  const [routineSlug, setRoutineSlug] = useState(post?.routine_slug ?? '');
   const [state, action, pending] = useActionState(savePost, null);
   const bodyInput = useRef(null);
   const store = section === 'store';
   const guide = writingGuides[section];
   const result = inspectWriting(title.trim(), body.trim(), section);
-  const publishedPath = post?.published ? (store ? '/lab/store' : `/lab/${section}/${post.id}`) : null;
-  const metadata = !store && labMetadata({
-    path: post ? `/lab/${section}/${post.id}` : `/lab/${section}`,
+  const storePath = routineSlug ? `/lab/store/${routineSlug}` : '/lab/store';
+  const publishedPath = post?.published ? (store ? (post.routine_slug ? `/lab/store/${post.routine_slug}` : '/lab/store') : `/lab/${section}/${post.id}`) : null;
+  const metadata = (!store || routineSlug) && labMetadata({
+    path: store ? storePath : post ? `/lab/${section}/${post.id}` : `/lab/${section}`,
     title: title.trim() || '글 제목', description: result.description,
   });
 
@@ -33,6 +36,10 @@ export default function PostEditor({ section, post }) {
     <div className="admin-editor-grid">
       <div>
         <p className="admin-editor-intent">{guide.prompt}</p>
+        {store && <label>공개할 루틴프로그램<select name="routine_slug" value={routineSlug} onChange={(e) => setRoutineSlug(e.target.value)}>
+          <option value="">일반 상품 · 스토어 목록만 표시</option>
+          {routines.map(({ slug, name }) => <option key={slug} value={slug}>{name}</option>)}
+        </select></label>}
         <label>제목<input name="title" value={title} onChange={(e) => setTitle(e.target.value)} placeholder={guide.titleExample} maxLength={120} required /></label>
         <div className="admin-editor-body-head">
           <label htmlFor="lab-post-body">본문</label>
@@ -47,12 +54,12 @@ export default function PostEditor({ section, post }) {
 
       <aside className="admin-writing-guide" aria-label="SEO·AEO·GEO 작성 도우미">
         <h3>SEO·AEO·GEO 작성 도우미</h3>
-        <section className="admin-search-preview" aria-label={store ? '상품 카드 미리보기' : '검색·공유 텍스트 미리보기'}>
-          <h4>{store ? '스토어 상품 카드 미리보기' : '검색·공유 텍스트 미리보기'}</h4>
-          <small>{publishedPath ? `${labCanonicalOrigin}${publishedPath}` : store ? `${labCanonicalOrigin}/lab/store` : '게시하면 글 주소가 생성됩니다.'}</small>
-          <strong>{store ? title.trim() || '상품 제목' : metadata.title}</strong>
-          <p className={store ? 'lab-copy' : undefined}>{store ? body.trim() || '상품 소개를 입력해 주세요.' : metadata.description || '본문을 입력하면 검색 설명이 표시됩니다.'}</p>
-          <p className="admin-editor-hint">{store ? '개별 검색 페이지가 없는 상품은 스토어 목록에 표시됩니다.' :
+        <section className="admin-search-preview" aria-label={metadata ? '검색·공유 텍스트 미리보기' : '상품 카드 미리보기'}>
+          <h4>{metadata ? '검색·공유 텍스트 미리보기' : '스토어 상품 카드 미리보기'}</h4>
+          <small>{store ? `${labCanonicalOrigin}${storePath}` : publishedPath ? `${labCanonicalOrigin}${publishedPath}` : '게시하면 글 주소가 생성됩니다.'}</small>
+          <strong>{metadata ? metadata.title : title.trim() || '상품 제목'}</strong>
+          <p className={!metadata ? 'lab-copy' : undefined}>{metadata ? metadata.description || '본문을 입력하면 검색 설명이 표시됩니다.' : body.trim() || '상품 소개를 입력해 주세요.'}</p>
+          <p className="admin-editor-hint">{store && routineSlug ? '게시하면 이 루틴 상세에 제목·본문과 구매 링크가 표시됩니다.' : store ? '개별 검색 페이지가 없는 상품은 스토어 목록에 표시됩니다.' :
             '현재 사이트가 제공하는 제목과 설명입니다. 검색 서비스는 실제 표시 문구를 바꿀 수 있습니다.'}</p>
         </section>
         <h4>입력한 글에서 확인한 항목</h4>
@@ -77,7 +84,7 @@ export default function PostEditor({ section, post }) {
         <button className="lab-secondary" name="intent" value="draft" disabled={pending}>초안 저장</button>
         <button name="intent" value="publish" disabled={pending}>공개 게시</button>
       </>}
-      {publishedPath && <a href={publishedPath} target="_blank" rel="noopener noreferrer">{store ? '공개 스토어 보기 ↗' : '현재 공개 글 보기 ↗'}</a>}
+      {publishedPath && <a href={publishedPath} target="_blank" rel="noopener noreferrer">{store ? (post.routine_slug ? '공개 루틴 상세 보기 ↗' : '공개 스토어 보기 ↗') : '현재 공개 글 보기 ↗'}</a>}
       {pending && <span role="status">저장 중…</span>}
     </div>
   </form>;

@@ -1,15 +1,27 @@
 import { notFound } from 'next/navigation';
+import { cache } from 'react';
 import { labPublicClient, usanaLink } from '../../../../lib/lab';
 import { routines } from '../../../../lib/routines';
 import RoutineCards, { RoutineCard } from '../../routine-cards';
 import StructuredData from '../../structured-data';
 import { labBreadcrumbs, labMetadata, labWebPage } from '../../../../lib/lab-seo';
+import { articleSummary } from '../../../../lib/lab-writing';
+
+const getPublishedRoutinePost = cache(async (slug) => {
+  const db = labPublicClient();
+  if (!db) return null;
+  const { data } = await db.from('lab_posts').select('title,body,checkout_url')
+    .eq('section', 'store').eq('published', true).eq('routine_slug', slug).maybeSingle();
+  return data;
+});
 
 export async function generateMetadata({ params }) {
   const { slug } = await params;
   const routine = routines.find((item) => item.slug === slug);
   if (!routine) notFound();
-  return labMetadata({ path: `/lab/store/${slug}`, title: `${routine.name} · 28일 루틴프로그램`, description: routine.description });
+  const post = await getPublishedRoutinePost(slug);
+  return labMetadata({ path: `/lab/store/${slug}`, title: post?.title ?? `${routine.name} · 28일 루틴프로그램`,
+    description: post ? articleSummary(post.body) : routine.description });
 }
 
 export default async function RoutineDetail({ params }) {
@@ -17,24 +29,29 @@ export default async function RoutineDetail({ params }) {
   const routine = routines.find((item) => item.slug === slug);
   if (!routine) notFound();
   const db = labPublicClient();
-  const checkout = db ? await db.from('lab_routine_checkout').select('checkout_url').eq('slug', slug).maybeSingle() : null;
-  const checkoutUrl = usanaLink(checkout?.data?.checkout_url);
+  const [post, checkout] = await Promise.all([
+    getPublishedRoutinePost(slug),
+    db ? db.from('lab_routine_checkout').select('checkout_url').eq('slug', slug).maybeSingle() : null,
+  ]);
+  const checkoutUrl = usanaLink(post?.checkout_url) ?? usanaLink(checkout?.data?.checkout_url);
   const path = `/lab/store/${slug}`;
   const trail = [['28일 루틴프로그램', '/lab/store'], [routine.name, path]];
   return <article className="routine-section routine-detail">
     <StructuredData nodes={[
-      labWebPage({ path, title: routine.name, description: routine.description, trail }),
+      labWebPage({ path, title: post?.title ?? routine.name, description: post ? articleSummary(post.body) : routine.description, trail }),
       labBreadcrumbs(path, trail),
     ]} />
     <a className="routine-back" href="/lab/store">← 프로그램 목록</a>
     <p className="routine-kicker">28일 루틴프로그램</p>
-    <div className="routine-detail-grid">
+    <div className="routine-detail-grid" style={post ? { alignItems: 'start' } : undefined}>
       <RoutineCard routine={routine} cover />
       <div className="routine-info">
+        {post ? <><h2>{post.title}</h2><p className="lab-copy">{post.body}</p></> : <>
         <h2>작은 실천으로 채우는 28일</h2>
         <p>{routine.description}</p>
         <h3>이렇게 실천해요</h3>
         <ol>{routine.steps.map((step) => <li key={step}>{step}</li>)}</ol>
+        </>}
         <div className="routine-notice">
           {checkoutUrl ? <a className="routine-purchase" href={checkoutUrl}>프로그램 구매하기 ↗</a> :
             <button className="routine-purchase" type="button" disabled>프로그램 구매하기</button>}

@@ -101,6 +101,7 @@ export async function savePost(_previousState, form) {
   const title = field(form, 'title');
   const body = field(form, 'body');
   const intent = field(form, 'intent');
+  const routineSlug = field(form, 'routine_slug');
   const checkout_url = section === 'store' ? usanaLink(field(form, 'checkout_url')) : null;
   if ((id && !uuid.test(id)) || !['articles', 'challenges', 'store'].includes(section) ||
       !['draft', 'publish'].includes(intent) || !title || title.length > 120 || !body || body.length > 24000) {
@@ -110,17 +111,24 @@ export async function savePost(_previousState, form) {
     return { error: '본문의 [작성할 내용]을 모두 채운 뒤 게시해 주세요.' };
   }
   if (section === 'store' && !checkout_url) return { error: 'https://로 시작하는 유사나 공식 구매 링크를 입력해 주세요.' };
+  if (routineSlug && (section !== 'store' || !routines.some(({ slug }) => slug === routineSlug))) {
+    return { error: '연결할 루틴프로그램을 다시 선택해 주세요.' };
+  }
 
   const published = intent === 'publish';
-  const row = { title, body, checkout_url, published };
+  const row = { title, body, checkout_url, published, ...(section === 'store' ? { routine_slug: routineSlug || null } : {}) };
   const query = id ? db.from('lab_posts').update(row).eq('id', id).eq('section', section)
     : db.from('lab_posts').insert({ ...row, section });
   const { data, error } = await query.select('id').maybeSingle();
+  if (error?.code === '23505' && routineSlug) {
+    return { error: '이 루틴에 이미 공개 글이 있습니다. 기존 연결을 해제하거나 공개를 내린 뒤 다시 게시해 주세요.' };
+  }
   if (error || !data) return { error: '저장하지 못했습니다. 작성 내용은 그대로 있으니 잠시 후 다시 시도해 주세요.' };
   revalidatePath('/lab');
   revalidatePath(`/lab/${section}`);
   revalidatePath('/sitemap.xml');
-  if (section !== 'store') revalidatePath(`/lab/${section}/${data.id}`);
+  if (section === 'store') revalidatePath('/lab/store/[slug]', 'page');
+  else revalidatePath(`/lab/${section}/${data.id}`);
   done(`${path}&edit=${data.id}`, published ? 'published' : 'draft');
 }
 

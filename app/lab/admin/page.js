@@ -60,7 +60,8 @@ export default async function Admin({ searchParams }) {
       .order('created_at', { ascending: false }) : {},
     sections.has(view) ? sectionMedia(session.supabase, view) : null,
     view === 'store' ? session.supabase.from('lab_routine_checkout').select('slug,checkout_url') : null,
-    editId ? session.supabase.from('lab_posts').select('id,title,section,body,checkout_url,published')
+    editId ? session.supabase.from('lab_posts').select(view === 'store'
+      ? 'id,title,section,body,checkout_url,published,routine_slug' : 'id,title,section,body,checkout_url,published')
       .eq('id', editId).eq('section', view).maybeSingle() : null,
   ]);
   const checkoutBySlug = new Map(routineCheckout?.data?.map(({ slug, checkout_url }) => [slug, checkout_url]));
@@ -113,8 +114,8 @@ export default async function Admin({ searchParams }) {
         </details>)}
       </>}
       {view === 'store' && <section className="lab-panel">
-        <h2>28일 루틴프로그램 구매 링크</h2>
-        <p>공식 유사나 결제 링크를 저장하면 프로그램 구매 버튼이 활성화됩니다. 빈 상태로 저장하면 구매 버튼이 비활성화됩니다.</p>
+        <h2>28일 루틴프로그램 기본 구매 링크</h2>
+        <p>루틴에 연결된 공개 글이 있으면 그 글의 구매 링크가 우선합니다. 공개 글이 없을 때는 여기서 설정한 기본 링크를 사용합니다.</p>
         {routineCheckout?.error ? <p role="alert">구매 링크 설정을 불러오지 못했습니다. 28데이즈랩 DB 설정을 확인해 주세요.</p> :
           routines.map(({ slug, name }) => <details key={slug} className="lab-panel">
             <summary>{name} · {checkoutBySlug.get(slug) ? '등록됨' : '미등록'}</summary>
