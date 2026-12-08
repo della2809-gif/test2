@@ -62,7 +62,7 @@ export default async function Section({ params, searchParams }) {
     return <RoutineCatalog cover={cover} images={images}>{graph}</RoutineCatalog>;
   }
   const [{ data, error }, cover] = await Promise.all([
-    db ? db.from('lab_posts').select('id,title,body,created_at,image_path,image_alt')
+    db ? db.from('lab_posts').select('id,title,body,created_at,image_path,image_alt,youtube_id')
       .eq('section', section).eq('published', true).order('created_at', { ascending: false }).order('id') : {},
     sectionMedia(db, section),
   ]);

@@ -4,6 +4,7 @@ import { useActionState, useRef, useState } from 'react';
 import { labCanonicalOrigin, labMetadata } from '../../../lib/lab-seo';
 import { inspectWriting, writingGuides } from '../../../lib/lab-writing';
 import { routines } from '../../../lib/routines';
+import { youtubeIdFromUrl, youtubeVideo } from '../../../lib/lab-youtube.mjs';
 import { savePost } from '../actions';
 import PostImageField from './post-image-field';
 
@@ -14,11 +15,13 @@ export default function PostEditor({ section, post }) {
   const [routineSlug, setRoutineSlug] = useState(post?.routine_slug ?? '');
   const [imagePath, setImagePath] = useState(post?.image_path ?? '');
   const [imageAlt, setImageAlt] = useState(post?.image_alt ?? '');
+  const [videoUrl, setVideoUrl] = useState(youtubeVideo(post?.youtube_id)?.watch ?? '');
   const [uploading, setUploading] = useState(false);
   const [state, action, pending] = useActionState(savePost, null);
   const bodyInput = useRef(null);
   const store = section === 'store';
   const guide = writingGuides[section];
+  const video = youtubeVideo(youtubeIdFromUrl(videoUrl));
   const result = inspectWriting(title.trim(), body.trim(), section);
   const storePath = routineSlug ? `/lab/store/${routineSlug}` : '/lab/store';
   const publishedPath = post?.published ? (store ? (post.routine_slug ? `/lab/store/${post.routine_slug}` : null) : `/lab/${section}/${post.id}`) : null;
@@ -49,6 +52,17 @@ export default function PostEditor({ section, post }) {
         <label>제목<input name="title" value={title} onChange={(e) => setTitle(e.target.value)} placeholder={guide.titleExample} maxLength={120} required /></label>
         <PostImageField section={section} path={imagePath} alt={imageAlt} onPath={setImagePath} onAlt={setImageAlt}
           busy={uploading} onBusy={setUploading} pending={pending} />
+        <fieldset className="admin-post-image">
+          <legend>유튜브 영상 (선택)</legend>
+          <label>유튜브 링크<input name="youtube_url" inputMode="url" autoComplete="off" maxLength={2048} value={videoUrl}
+            onChange={(event) => setVideoUrl(event.target.value)} aria-describedby="post-video-guide"
+            placeholder="https://youtu.be/동영상ID" /></label>
+          <p className="admin-editor-hint" id="post-video-guide">영상 링크를 붙여넣으면 카드에는 유튜브 썸네일, 본문에는 재생 화면이 표시됩니다. 링크를 비우고 저장하면 영상이 제거됩니다.</p>
+          {video && <div className="admin-image-preview" style={{ aspectRatio: '16 / 9', maxWidth: 240 }}>
+            <img src={video.thumbnail} alt="유튜브 카드 썸네일 미리보기" loading="lazy" />
+          </div>}
+          {videoUrl.trim() && !video && <p className="admin-editor-hint">개별 영상의 공유 링크를 확인해 주세요.</p>}
+        </fieldset>
         <div className="admin-editor-body-head">
           <label htmlFor="lab-post-body">본문</label>
           <button className="lab-secondary" type="button" onClick={insertTemplate} disabled={Boolean(body.trim()) || pending}>작성 틀 넣기</button>

@@ -20,11 +20,13 @@ export default function RoutineCatalog({ cover, images, children }) {
     <section className="lab-article-list lab-store-programs" aria-label="28일 프로그램 목록">
       {routines.map((routine) => {
         const { label, image } = cardStyles[routine.slug];
-        const chosenImage = images?.get(routine.slug)?.src ?? image;
+        const media = images?.get(routine.slug);
+        const chosenImage = media?.src ?? image;
         return <article className="lab-store-program" key={routine.slug}>
           <a className="lab-article-link" href={`/lab/store/${routine.slug}`}>
-            <div className={`lab-article-thumb lab-program-thumb lab-program-thumb-${routine.slug}`} aria-hidden="true">
+            <div className={`lab-article-thumb lab-program-thumb lab-program-thumb-${routine.slug}`}>
               {chosenImage && <img src={chosenImage} alt="" loading="lazy" />}
+              {media?.isVideo && <span className="lab-video-badge">▶ 영상</span>}
             </div>
             <div className="lab-article-info">
               <span className="lab-article-tag">{label}</span>

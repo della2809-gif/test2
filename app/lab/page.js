@@ -35,12 +35,12 @@ export default async function LabHome() {
   const store = links.find((item) => item.section === 'store');
   const [[{ data: latest, error: articleError }, cover], [{ data: campaigns }, challengeCover], storeImages] = await Promise.all([
     article && db ? Promise.all([
-      db.from('lab_posts').select('id,title,body,created_at,image_path,image_alt').eq('section', 'articles').eq('published', true)
+      db.from('lab_posts').select('id,title,body,created_at,image_path,image_alt,youtube_id').eq('section', 'articles').eq('published', true)
         .order('created_at', { ascending: false }).order('id').limit(3),
       sectionMedia(db, 'articles'),
     ]) : [{}, null],
     challenge && db ? Promise.all([
-      db.from('lab_posts').select('id,title,body,created_at,image_path,image_alt').eq('section', 'challenges').eq('published', true)
+      db.from('lab_posts').select('id,title,body,created_at,image_path,image_alt,youtube_id').eq('section', 'challenges').eq('published', true)
         .order('created_at', { ascending: false }).order('id').limit(3),
       sectionMedia(db, 'challenges'),
     ]) : [{}, null],

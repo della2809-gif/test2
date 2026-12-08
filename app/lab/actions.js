@@ -5,6 +5,7 @@ import { revalidatePath } from 'next/cache';
 import { authClient } from '../../lib/supabase';
 import { routines } from '../../lib/routines';
 import { isPostImageName, postImageBucket, postImageFiles, postImageMaxBytes } from '../../lib/lab-post-images';
+import { youtubeIdFromUrl } from '../../lib/lab-youtube.mjs';
 import { labAdmin, labOrigin, labPublicClient, labSession, mediaBucket, mediaExtensions, sections, usanaLink } from '../../lib/lab';
 
 const field = (form, key) => String(form.get(key) ?? '').trim();
@@ -138,6 +139,9 @@ export async function savePost(_previousState, form) {
   const published = intent === 'publish';
   const imagePath = field(form, 'image_path');
   const imageAlt = field(form, 'image_alt');
+  const videoUrl = field(form, 'youtube_url');
+  const youtubeId = youtubeIdFromUrl(videoUrl);
+  if (videoUrl && !youtubeId) return { error: '유튜브 동영상의 공유 링크를 입력해 주세요.' };
   if ((imagePath && !isPostImageName(imagePath)) || imageAlt.length > 160) {
     return { error: '대표 이미지 또는 이미지 설명을 확인해 주세요.' };
   }
@@ -147,6 +151,7 @@ export async function savePost(_previousState, form) {
   }
   const row = { title, body, checkout_url, published, ...(section === 'store' ? { routine_slug: routineSlug || null } : {}) };
   if (form.has('image_path')) Object.assign(row, { image_path: imagePath || null, image_alt: imagePath ? imageAlt : '' });
+  if (form.has('youtube_url')) row.youtube_id = youtubeId;
   const query = id ? db.from('lab_posts').update(row).eq('id', id).eq('section', section)
     : db.from('lab_posts').insert({ ...row, section });
   const { data, error } = await query.select('id').maybeSingle();

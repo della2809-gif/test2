@@ -1,11 +1,13 @@
 import { articleSummary } from '../../lib/lab-articles';
 import SectionCover from './section-cover';
 import { postImage } from '../../lib/lab-post-images';
+import { youtubeVideo } from '../../lib/lab-youtube.mjs';
 
 export default function ChallengeFeature({ posts, cover }) {
   const [lead, ...more] = posts;
   const image = postImage(lead);
-  const video = !image && cover && /\.(mp4|webm)$/.test(cover.object_path);
+  const youtube = youtubeVideo(lead?.youtube_id);
+  const sectionVideo = !youtube && !image && cover && /\.(mp4|webm)$/.test(cover.object_path);
   const next = more.slice(0, 2);
   const leadUrl = lead ? `/lab/challenges/${lead.id}` : '/lab/challenges';
   return <section id="homepage-challenges" className="lab-campaign" aria-labelledby="campaign-title">
@@ -15,8 +17,9 @@ export default function ChallengeFeature({ posts, cover }) {
     </div>
     <div className="lab-campaign-grid">
       <article className="lab-campaign-lead">
-        {video ? <SectionCover media={cover} /> : <img src={image?.src ?? cover?.url ?? '/assets/images/1f0973976e8e8.png'}
-          alt={image?.alt ?? cover?.alt_text ?? ''} loading="lazy" />}
+        {sectionVideo ? <SectionCover media={cover} /> : <img src={youtube?.thumbnail ?? image?.src ?? cover?.url ?? '/assets/images/1f0973976e8e8.png'}
+          alt={youtube ? '' : image?.alt ?? cover?.alt_text ?? ''} loading="lazy" />}
+        {youtube && <span className="lab-video-badge">▶ 영상</span>}
         <div className="lab-campaign-lead-copy">
           <h3>{lead?.title ?? '28데이즈랩 챌린지'}</h3>
           <a className="lab-campaign-button" href={leadUrl}>{lead ? '챌린지 자세히 보기' : '챌린지 둘러보기'} ↗</a>

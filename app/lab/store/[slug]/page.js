@@ -7,11 +7,13 @@ import StructuredData from '../../structured-data';
 import { labBreadcrumbs, labMetadata, labWebPage } from '../../../../lib/lab-seo';
 import { articleSummary } from '../../../../lib/lab-writing';
 import { postImage } from '../../../../lib/lab-post-images';
+import { youtubeVideo } from '../../../../lib/lab-youtube.mjs';
+import YoutubePlayer from '../../youtube-player';
 
 const getPublishedRoutinePost = cache(async (slug) => {
   const db = labPublicClient();
   if (!db) return null;
-  const { data } = await db.from('lab_posts').select('title,body,checkout_url,image_path,image_alt')
+  const { data } = await db.from('lab_posts').select('title,body,checkout_url,image_path,image_alt,youtube_id')
     .eq('section', 'store').eq('published', true).eq('routine_slug', slug).maybeSingle();
   return data;
 });
@@ -22,7 +24,8 @@ export async function generateMetadata({ params }) {
   if (!routine) notFound();
   const post = await getPublishedRoutinePost(slug);
   return labMetadata({ path: `/lab/store/${slug}`, title: post?.title ?? `${routine.name} · 28일 루틴프로그램`,
-    description: post ? articleSummary(post.body) : routine.description, image: postImage(post)?.src });
+    description: post ? articleSummary(post.body) : routine.description,
+    image: youtubeVideo(post?.youtube_id)?.thumbnail ?? postImage(post)?.src });
 }
 
 export default async function RoutineDetail({ params }) {
@@ -47,7 +50,8 @@ export default async function RoutineDetail({ params }) {
     <div className="routine-detail-grid" style={post ? { alignItems: 'start' } : undefined}>
       <RoutineCard routine={routine} cover image={postImage(post)} />
       <div className="routine-info">
-        {post ? <><h2>{post.title}</h2><p className="lab-copy">{post.body}</p></> : <>
+        {post ? <><h2>{post.title}</h2><YoutubePlayer video={youtubeVideo(post.youtube_id)} title={post.title} />
+          <p className="lab-copy">{post.body}</p></> : <>
         <h2>작은 실천으로 채우는 28일</h2>
         <p>{routine.description}</p>
         <h3>이렇게 실천해요</h3>

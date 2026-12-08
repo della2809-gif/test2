@@ -62,7 +62,7 @@ export default async function Admin({ searchParams }) {
     sections.has(view) ? sectionMedia(session.supabase, view) : null,
     view === 'store' ? session.supabase.from('lab_routine_checkout').select('slug,checkout_url') : null,
     editId ? session.supabase.from('lab_posts').select(view === 'store'
-      ? 'id,title,section,body,checkout_url,published,routine_slug,image_path,image_alt' : 'id,title,section,body,checkout_url,published,image_path,image_alt')
+      ? 'id,title,section,body,checkout_url,published,routine_slug,image_path,image_alt,youtube_id' : 'id,title,section,body,checkout_url,published,image_path,image_alt,youtube_id')
       .eq('id', editId).eq('section', view).maybeSingle() : null,
   ]);
   const checkoutBySlug = new Map(routineCheckout?.data?.map(({ slug, checkout_url }) => [slug, checkout_url]));

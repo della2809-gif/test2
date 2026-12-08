@@ -3,6 +3,7 @@ import { spawn } from 'node:child_process';
 import { once } from 'node:events';
 import { createServer } from 'node:http';
 import { fileURLToPath } from 'node:url';
+import { youtubeIdFromUrl, youtubeVideo } from '../lib/lab-youtube.mjs';
 
 // Local-only smoke test: all accounts, sessions, and writes exist in this fixture.
 // Prerequisite: npm run build. The script never contacts a real Supabase project.
@@ -17,6 +18,11 @@ const imageFile = (id) => `34000000-0000-4000-8000-00000000000${id}.png`;
 const [articleImage, sleepImage, draftImage, challengeImage, replacementImage] = [1, 2, 3, 4, 5].map(imageFile);
 const imageBytes = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVQIHWP4z8DwHwAFgAI/ScLbtAAAAABJRU5ErkJggg==', 'base64');
 const imageUrl = (name) => `/lab/post-images/${name}`;
+const storyVideoId = 'M7lc1UVf-VE';
+const challengeVideoId = 'aqz-KE-bpKQ';
+const sleepVideoId = 'jNQXAC9IVRw';
+const draftVideoId = 'z9Uz1icjwrM';
+const videoLink = 'https://youtu.be/' + storyVideoId + '?si=example';
 const sleepPostTitle = '수면리듬 안내 테스트';
 const sleepBody = '관리자에서 게시한 수면 루틴 본문입니다.';
 const draftRoutineBody = '이 루틴의 미공개 초안 본문입니다.';
@@ -30,13 +36,16 @@ const rows = [{
   id: sleepPostId, section: 'store', title: sleepPostTitle, body: sleepBody,
   checkout_url: sleepCheckout, routine_slug: 'sleep', published: true, created_at: '2026-12-02T00:00:00Z',
   image_path: sleepImage, image_alt: '수면 프로그램 사진',
+  youtube_id: sleepVideoId,
 }, {
   id: draftRoutineId, section: 'store', title: '식사 루틴 초안', body: draftRoutineBody,
   checkout_url: 'https://www.usana.com/s/test-draft-checkout', routine_slug: 'meal', published: false, created_at: '2026-12-03T00:00:00Z',
   image_path: draftImage, image_alt: '',
+  youtube_id: draftVideoId,
 }, {
   id: challengeId, section: 'challenges', title: '함께 걷기', body: '하루 한 번 걷기를 기록해 보세요.',
   published: true, created_at: '2026-12-04T00:00:00Z', image_path: challengeImage, image_alt: '동네 산책 사진',
+  youtube_id: challengeVideoId,
 }];
 const encode = (data) => Buffer.from(JSON.stringify(data)).toString('base64url');
 const accounts = ['admin', 'member'].map((role, i) => {
@@ -145,6 +154,16 @@ const stub = createServer((req, res) => fixture(req, res).catch((error) => {
 }));
 let app;
 try {
+  for (const url of [
+    videoLink, `https://www.youtube.com/watch?v=${storyVideoId}&t=10`,
+    `youtube.com/shorts/${storyVideoId}`, `https://m.youtube.com/live/${storyVideoId}`,
+    `https://www.youtube-nocookie.com/embed/${storyVideoId}`,
+  ]) assert.equal(youtubeIdFromUrl(url), storyVideoId);
+  for (const url of [
+    `https://www.youtube.com.example.test/watch?v=${storyVideoId}`, `https://youtube.com@example.test/watch?v=${storyVideoId}`,
+    `javascript:${storyVideoId}`, 'https://youtube.com/playlist?list=abc', 'https://youtu.be/too-short',
+  ]) assert.equal(youtubeIdFromUrl(url), null);
+  console.log('PASS individual YouTube URLs normalize to a validated ID; other hosts and playlists are rejected');
   const dbPort = await listen(stub);
   const heldPort = createServer();
   const appPort = await listen(heldPort);
@@ -232,6 +251,7 @@ try {
     assert.match(html, /1600×900px/);
     assert.match(html, /type="file"/);
     assert.match(html, /name="image_path"/);
+    assert.match(html, /name="youtube_url"/);
   }
   console.log('PASS category editors and preview modes');
 
@@ -268,15 +288,23 @@ try {
   const invalidImage = await submit(admin, { image_path: 'https://example.test/not-an-upload.png' });
   assert.equal(invalidImage.status, 200);
   assert.equal(writes.length, 0, 'A foreign URL must not be written as an image path');
-  const saved = await submit(admin, { image_path: replacementImage, image_alt: '저녁 습관 사진' });
+  const invalidVideo = await submit(admin, { youtube_url: 'https://example.test/watch?v=' + storyVideoId });
+  assert.equal(invalidVideo.status, 200);
+  assert.match(await invalidVideo.text(), /유튜브 동영상의 공유 링크를 입력해 주세요/);
+  assert.equal(writes.length, 0);
+  const saved = await submit(admin, { image_path: replacementImage, image_alt: '저녁 습관 사진', youtube_url: videoLink });
   assert.equal(saved.status, 303, (await saved.text()).slice(0, 150));
   assert.match(saved.headers.get('location') ?? '', /result=draft/);
   assert.deepEqual(writes, [{ id: `eq.${postId}`, section: 'eq.articles', update: {
     title: '수정한 검색 제목', body: '첫 문단에서 독자의 질문에 답합니다.', checkout_url: null, published: false,
     image_path: replacementImage, image_alt: '저녁 습관 사진',
+    youtube_id: storyVideoId,
   } }]);
   const reloaded = await check(editorPath, admin);
-  assert.ok((await reloaded.text()).includes('name="title" value="수정한 검색 제목"'));
+  const reloadedHtml = await reloaded.text();
+  assert.ok(reloadedHtml.includes('name="title" value="수정한 검색 제목"'));
+  assert.ok(reloadedHtml.includes(youtubeVideo(storyVideoId).watch));
+  assert.equal((await check(`/lab/articles/${postId}`)).status, 404, 'Draft video must not be rendered');
   assert.equal((await check(imageUrl(articleImage))).status, 404);
   assert.equal((await check(imageUrl(replacementImage))).status, 404);
   assert.equal((await check(imageUrl(replacementImage), admin)).status, 404, 'Normal URLs use the public role');
@@ -304,6 +332,9 @@ try {
   const publicHtml = await publicPage.text();
   assert.match(publicHtml, /수정한 검색 제목/);
   assert.match(publicHtml, /alt="저녁 습관 사진"/);
+  assert.ok(publicHtml.includes('class="lab-youtube-frame"') && publicHtml.includes(youtubeVideo(storyVideoId).embed.replaceAll('&', '&amp;')));
+  assert.ok(publicHtml.includes(`href="${youtubeVideo(storyVideoId).watch}"`));
+  assert.ok(!publicHtml.includes('autoplay=1'));
   const publicImage = await check(imageUrl(replacementImage));
   assert.equal(publicImage.status, 200);
   assert.match(publicImage.headers.get('cache-control'), /no-store/);
@@ -348,6 +379,7 @@ try {
   const sleepHtml = await sleepPage.text();
   assert.ok(sleepHtml.includes(sleepPostTitle) && sleepHtml.includes(sleepBody));
   assert.ok(sleepHtml.includes(imageUrl(sleepImage)));
+  assert.ok(sleepHtml.includes(youtubeVideo(sleepVideoId).embed.replaceAll('&', '&amp;')));
   assert.ok(sleepHtml.includes(`href="${sleepCheckout}"`), 'The published post checkout is linked');
   for (const slug of ['meal', 'rest']) {
     const otherPage = await check(`/lab/store/${slug}`);
@@ -359,7 +391,8 @@ try {
   const catalog = await check('/lab/store');
   assert.equal(catalog.status, 200);
   const catalogHtml = await catalog.text();
-  assert.ok(catalogHtml.includes(imageUrl(sleepImage)) && !catalogHtml.includes(imageUrl(draftImage)));
+  assert.ok(catalogHtml.includes(youtubeVideo(sleepVideoId).thumbnail) && !catalogHtml.includes(sleepImage));
+  assert.ok(!catalogHtml.includes(draftImage) && !catalogHtml.includes(draftVideoId));
   for (const slug of ['sleep', 'meal', 'gut', 'rest']) assert.ok(catalogHtml.includes(`href="/lab/store/${slug}"`));
   for (const hidden of [sleepPostTitle, sleepBody, sleepCheckout, '28 DAYS / 01']) assert.ok(!catalogHtml.includes(hidden));
   assert.match(catalogHtml, /<h1[^>]*>28일 프로그램<\/h1>/);
@@ -371,22 +404,28 @@ try {
   console.log('PASS store catalog shows four program cards; detail retains linked post and checkout');
 
   for (const [path, images] of [
-    ['/lab', [replacementImage, challengeImage, sleepImage]],
-    ['/lab/articles', [replacementImage]],
-    ['/lab/challenges', [challengeImage]],
-    [`/lab/challenges/${challengeId}`, [challengeImage]],
+    ['/lab', [storyVideoId, challengeVideoId, sleepVideoId].map((id) => youtubeVideo(id).thumbnail)],
+    ['/lab/articles', [youtubeVideo(storyVideoId).thumbnail]],
+    ['/lab/challenges', [youtubeVideo(challengeVideoId).thumbnail]],
+    [`/lab/challenges/${challengeId}`, [imageUrl(challengeImage), youtubeVideo(challengeVideoId).embed.replaceAll('&', '&amp;')]],
   ]) {
     const response = await check(path);
     assert.equal(response.status, 200);
     const html = await response.text();
-    for (const name of images) assert.ok(html.includes(imageUrl(name)), `No cover for ${path}`);
-    assert.ok(!html.includes(imageUrl(draftImage)));
+    for (const url of images) assert.ok(html.includes(url), `No cover or player for ${path}`);
+    assert.ok(!html.includes(imageUrl(draftImage)) && !html.includes(draftVideoId));
+    if (!path.endsWith(challengeId)) assert.ok(!html.includes('<iframe'), 'Cards must not load the video player');
   }
+  const clearVideo = await submit(admin, { intent: 'publish', youtube_url: '' });
+  assert.equal(clearVideo.status, 303);
+  assert.equal(writes.at(-1).update.youtube_id, null);
+  assert.ok((await (await check('/lab/articles')).text()).includes(imageUrl(replacementImage)));
+  assert.ok(!(await (await check(`/lab/articles/${postId}`)).text()).includes('<iframe'));
   const clear = await submit(admin, { intent: 'publish', image_path: '', image_alt: '' });
   assert.equal(clear.status, 303);
   assert.equal(writes.at(-1).update.image_path, null);
   assert.equal((await check(imageUrl(replacementImage))).status, 404);
-  console.log('PASS custom covers appear in each section; administrator-only previews, publication, and image removal verified');
+  console.log('PASS cover and video placement, draft isolation, removal and fallback across article, challenge and store');
 } finally {
   if (app && app.exitCode === null) {
     const closed = once(app, 'exit');
