@@ -5,12 +5,16 @@ import { labCanonicalOrigin, labMetadata } from '../../../lib/lab-seo';
 import { inspectWriting, writingGuides } from '../../../lib/lab-writing';
 import { routines } from '../../../lib/routines';
 import { savePost } from '../actions';
+import PostImageField from './post-image-field';
 
 export default function PostEditor({ section, post }) {
   const [title, setTitle] = useState(post?.title ?? '');
   const [body, setBody] = useState(post?.body ?? '');
   const [checkout, setCheckout] = useState(post?.checkout_url ?? '');
   const [routineSlug, setRoutineSlug] = useState(post?.routine_slug ?? '');
+  const [imagePath, setImagePath] = useState(post?.image_path ?? '');
+  const [imageAlt, setImageAlt] = useState(post?.image_alt ?? '');
+  const [uploading, setUploading] = useState(false);
   const [state, action, pending] = useActionState(savePost, null);
   const bodyInput = useRef(null);
   const store = section === 'store';
@@ -30,7 +34,9 @@ export default function PostEditor({ section, post }) {
     bodyInput.current?.focus();
   }
 
-  return <form action={action} className="admin-post-editor">
+  return <form action={action} className="admin-post-editor" onSubmit={(event) => {
+    if (uploading) event.preventDefault();
+  }}>
     {post && <input type="hidden" name="id" value={post.id} />}
     <input type="hidden" name="section" value={section} />
     <div className="admin-editor-grid">
@@ -41,6 +47,8 @@ export default function PostEditor({ section, post }) {
           {routines.map(({ slug, name }) => <option key={slug} value={slug}>{name}</option>)}
         </select></label>}
         <label>제목<input name="title" value={title} onChange={(e) => setTitle(e.target.value)} placeholder={guide.titleExample} maxLength={120} required /></label>
+        <PostImageField section={section} path={imagePath} alt={imageAlt} onPath={setImagePath} onAlt={setImageAlt}
+          busy={uploading} onBusy={setUploading} pending={pending} />
         <div className="admin-editor-body-head">
           <label htmlFor="lab-post-body">본문</label>
           <button className="lab-secondary" type="button" onClick={insertTemplate} disabled={Boolean(body.trim()) || pending}>작성 틀 넣기</button>
@@ -78,11 +86,11 @@ export default function PostEditor({ section, post }) {
     {state?.error && <p className="admin-editor-error" role="alert">{state.error}</p>}
     <div className="admin-editor-actions">
       {post?.published ? <>
-        <button name="intent" value="publish" disabled={pending}>게시 내용 저장</button>
-        <button className="lab-secondary" name="intent" value="draft" disabled={pending}>공개 내리고 초안 저장</button>
+        <button name="intent" value="publish" disabled={pending || uploading}>게시 내용 저장</button>
+        <button className="lab-secondary" name="intent" value="draft" disabled={pending || uploading}>공개 내리고 초안 저장</button>
       </> : <>
-        <button className="lab-secondary" name="intent" value="draft" disabled={pending}>초안 저장</button>
-        <button name="intent" value="publish" disabled={pending}>공개 게시</button>
+        <button className="lab-secondary" name="intent" value="draft" disabled={pending || uploading}>초안 저장</button>
+        <button name="intent" value="publish" disabled={pending || uploading}>공개 게시</button>
       </>}
       {publishedPath && <a href={publishedPath} target="_blank" rel="noopener noreferrer">{store ? (post.routine_slug ? '공개 루틴 상세 보기 ↗' : '공개 스토어 보기 ↗') : '현재 공개 글 보기 ↗'}</a>}
       {pending && <span role="status">저장 중…</span>}

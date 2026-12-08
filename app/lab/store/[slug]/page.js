@@ -6,11 +6,12 @@ import RoutineCards, { RoutineCard } from '../../routine-cards';
 import StructuredData from '../../structured-data';
 import { labBreadcrumbs, labMetadata, labWebPage } from '../../../../lib/lab-seo';
 import { articleSummary } from '../../../../lib/lab-writing';
+import { postImage } from '../../../../lib/lab-post-images';
 
 const getPublishedRoutinePost = cache(async (slug) => {
   const db = labPublicClient();
   if (!db) return null;
-  const { data } = await db.from('lab_posts').select('title,body,checkout_url')
+  const { data } = await db.from('lab_posts').select('title,body,checkout_url,image_path,image_alt')
     .eq('section', 'store').eq('published', true).eq('routine_slug', slug).maybeSingle();
   return data;
 });
@@ -21,7 +22,7 @@ export async function generateMetadata({ params }) {
   if (!routine) notFound();
   const post = await getPublishedRoutinePost(slug);
   return labMetadata({ path: `/lab/store/${slug}`, title: post?.title ?? `${routine.name} · 28일 루틴프로그램`,
-    description: post ? articleSummary(post.body) : routine.description });
+    description: post ? articleSummary(post.body) : routine.description, image: postImage(post)?.src });
 }
 
 export default async function RoutineDetail({ params }) {
@@ -44,7 +45,7 @@ export default async function RoutineDetail({ params }) {
     <a className="routine-back" href="/lab/store">← 프로그램 목록</a>
     <p className="routine-kicker">28일 루틴프로그램</p>
     <div className="routine-detail-grid" style={post ? { alignItems: 'start' } : undefined}>
-      <RoutineCard routine={routine} cover />
+      <RoutineCard routine={routine} cover image={postImage(post)} />
       <div className="routine-info">
         {post ? <><h2>{post.title}</h2><p className="lab-copy">{post.body}</p></> : <>
         <h2>작은 실천으로 채우는 28일</h2>

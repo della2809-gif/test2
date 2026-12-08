@@ -7,6 +7,7 @@ import { previewArticles } from '../../../lib/lab-articles';
 import { deleteNote, labSignOut, saveNote } from '../actions';
 import { labBreadcrumbs, labMetadata, labWebPage, privateLabRobots, publicLabSections } from '../../../lib/lab-seo';
 import StructuredData from '../structured-data';
+import { routineImages } from '../../../lib/lab-routine-images';
 
 export async function generateMetadata({ params }) {
   const { section } = await params;
@@ -56,9 +57,12 @@ export default async function Section({ params, searchParams }) {
   const graph = <StructuredData nodes={[
     labWebPage({ ...seo, path, trail, type: 'CollectionPage' }), labBreadcrumbs(path, trail),
   ]} />;
-  if (section === 'store') return <RoutineCatalog cover={await sectionMedia(db, section)}>{graph}</RoutineCatalog>;
+  if (section === 'store') {
+    const [cover, images] = await Promise.all([sectionMedia(db, section), routineImages(db)]);
+    return <RoutineCatalog cover={cover} images={images}>{graph}</RoutineCatalog>;
+  }
   const [{ data, error }, cover] = await Promise.all([
-    db ? db.from('lab_posts').select('id,title,body,created_at')
+    db ? db.from('lab_posts').select('id,title,body,created_at,image_path,image_alt')
       .eq('section', section).eq('published', true).order('created_at', { ascending: false }).order('id') : {},
     sectionMedia(db, section),
   ]);

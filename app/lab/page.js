@@ -6,6 +6,7 @@ import { previewArticles } from '../../lib/lab-articles';
 import { labHomeDescription, labHomeGraph, labHomeTitle, labMetadata } from '../../lib/lab-seo';
 import StructuredData from './structured-data';
 import { labHomePath } from '../../lib/lab-host.mjs';
+import { routineImages } from '../../lib/lab-routine-images';
 
 export const metadata = labMetadata({ path: labHomePath, title: labHomeTitle, description: labHomeDescription });
 
@@ -32,16 +33,19 @@ export default async function LabHome() {
   const article = links.find((item) => item.section === 'articles');
   const challenge = links.find((item) => item.section === 'challenges');
   const store = links.find((item) => item.section === 'store');
-  const [{ data: latest, error: articleError }, cover] = article && db ? await Promise.all([
-    db.from('lab_posts').select('id,title,body,created_at').eq('section', 'articles').eq('published', true)
-      .order('created_at', { ascending: false }).order('id').limit(3),
-    sectionMedia(db, 'articles'),
-  ]) : [{}, null];
-  const [{ data: campaigns }, challengeCover] = challenge && db ? await Promise.all([
-    db.from('lab_posts').select('id,title,body,created_at').eq('section', 'challenges').eq('published', true)
-      .order('created_at', { ascending: false }).order('id').limit(3),
-    sectionMedia(db, 'challenges'),
-  ]) : [{}, null];
+  const [[{ data: latest, error: articleError }, cover], [{ data: campaigns }, challengeCover], storeImages] = await Promise.all([
+    article && db ? Promise.all([
+      db.from('lab_posts').select('id,title,body,created_at,image_path,image_alt').eq('section', 'articles').eq('published', true)
+        .order('created_at', { ascending: false }).order('id').limit(3),
+      sectionMedia(db, 'articles'),
+    ]) : [{}, null],
+    challenge && db ? Promise.all([
+      db.from('lab_posts').select('id,title,body,created_at,image_path,image_alt').eq('section', 'challenges').eq('published', true)
+        .order('created_at', { ascending: false }).order('id').limit(3),
+      sectionMedia(db, 'challenges'),
+    ]) : [{}, null],
+    store ? routineImages(db) : null,
+  ]);
   return <div className="lab-earth">
     <StructuredData nodes={labHomeGraph()} />
     <div className="earth-top">28데이즈랩 · 매일의 작은 실천</div>
@@ -67,7 +71,7 @@ export default async function LabHome() {
     {challenge && <ChallengeFeature posts={campaigns?.length ? campaigns : previewArticles('challenges')} cover={challengeCover} />}
     {store && <section className="routine-section" aria-labelledby="lab-routines">
       <div className="routine-heading"><h2 id="lab-routines">28일 루틴프로그램</h2></div>
-      <RoutineCards />
+      <RoutineCards images={storeImages} />
       <div className="routine-more"><a href="/lab/store">전체 프로그램 ↗</a></div>
     </section>}
     <LabNews />

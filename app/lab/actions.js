@@ -4,6 +4,7 @@ import { redirect } from 'next/navigation';
 import { revalidatePath } from 'next/cache';
 import { authClient } from '../../lib/supabase';
 import { routines } from '../../lib/routines';
+import { isPostImageName, postImageBucket, postImageFiles, postImageMaxBytes } from '../../lib/lab-post-images';
 import { labAdmin, labOrigin, labPublicClient, labSession, mediaBucket, mediaExtensions, sections, usanaLink } from '../../lib/lab';
 
 const field = (form, key) => String(form.get(key) ?? '').trim();
@@ -58,6 +59,18 @@ async function requireAdmin() {
   if (!session) redirect('/lab/login?target=admin');
   if (await labAdmin(session) !== 'admin') redirect('/lab/login?target=admin');
   return session.supabase;
+}
+
+export async function preparePostImage(type, size) {
+  const db = await requireAdmin();
+  const extension = postImageFiles.get(type);
+  if (!extension || !Number.isSafeInteger(size) || size < 1 || size > postImageMaxBytes) {
+    return { error: 'JPG, PNG, WebP 파일을 최대 4MB까지 올릴 수 있습니다.' };
+  }
+  const path = crypto.randomUUID() + '.' + extension;
+  const { data, error } = await db.storage.from(postImageBucket).createSignedUploadUrl(path);
+  if (error || !data?.token) return { error: '이미지 업로드를 시작하지 못했습니다. 잠시 후 다시 시도해 주세요.' };
+  return { path, token: data.token, url: process.env.NEXT_PUBLIC_SUPABASE_URL, key: process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY };
 }
 
 export async function prepareSectionUpload(section, type, size) {
@@ -123,7 +136,17 @@ export async function savePost(_previousState, form) {
   }
 
   const published = intent === 'publish';
+  const imagePath = field(form, 'image_path');
+  const imageAlt = field(form, 'image_alt');
+  if ((imagePath && !isPostImageName(imagePath)) || imageAlt.length > 160) {
+    return { error: '대표 이미지 또는 이미지 설명을 확인해 주세요.' };
+  }
+  if (imagePath) {
+    const { data: object, error: lookupError } = await db.storage.from(postImageBucket).info(imagePath);
+    if (lookupError || !object) return { error: '업로드한 이미지를 확인하지 못했습니다. 파일을 다시 올려 주세요.' };
+  }
   const row = { title, body, checkout_url, published, ...(section === 'store' ? { routine_slug: routineSlug || null } : {}) };
+  if (form.has('image_path')) Object.assign(row, { image_path: imagePath || null, image_alt: imagePath ? imageAlt : '' });
   const query = id ? db.from('lab_posts').update(row).eq('id', id).eq('section', section)
     : db.from('lab_posts').insert({ ...row, section });
   const { data, error } = await query.select('id').maybeSingle();
@@ -132,6 +155,7 @@ export async function savePost(_previousState, form) {
   }
   if (error || !data) return { error: '저장하지 못했습니다. 작성 내용은 그대로 있으니 잠시 후 다시 시도해 주세요.' };
   revalidatePath('/lab');
+  revalidatePath('/');
   revalidatePath(`/lab/${section}`);
   revalidatePath('/sitemap.xml');
   if (section === 'store') revalidatePath('/lab/store/[slug]', 'page');

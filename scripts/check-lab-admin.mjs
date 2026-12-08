@@ -12,6 +12,11 @@ const postId = '31000000-0000-4000-8000-000000000001';
 const newPostId = '31000000-0000-4000-8000-000000000002';
 const sleepPostId = '31000000-0000-4000-8000-000000000003';
 const draftRoutineId = '31000000-0000-4000-8000-000000000004';
+const challengeId = '31000000-0000-4000-8000-000000000005';
+const imageFile = (id) => `34000000-0000-4000-8000-00000000000${id}.png`;
+const [articleImage, sleepImage, draftImage, challengeImage, replacementImage] = [1, 2, 3, 4, 5].map(imageFile);
+const imageBytes = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVQIHWP4z8DwHwAFgAI/ScLbtAAAAABJRU5ErkJggg==', 'base64');
+const imageUrl = (name) => `/lab/post-images/${name}`;
 const sleepPostTitle = '수면리듬 안내 테스트';
 const sleepBody = '관리자에서 게시한 수면 루틴 본문입니다.';
 const draftRoutineBody = '이 루틴의 미공개 초안 본문입니다.';
@@ -20,12 +25,18 @@ const seededTitle = '저장된 생활습관 아티클';
 const rows = [{
   id: postId, section: 'articles', title: seededTitle, body: '일상에서 작은 실천을 하나씩 기록합니다.',
   checkout_url: null, published: true, created_at: '2026-12-01T00:00:00Z',
+  image_path: articleImage, image_alt: '작은 실천 사진',
 }, {
   id: sleepPostId, section: 'store', title: sleepPostTitle, body: sleepBody,
   checkout_url: sleepCheckout, routine_slug: 'sleep', published: true, created_at: '2026-12-02T00:00:00Z',
+  image_path: sleepImage, image_alt: '수면 프로그램 사진',
 }, {
   id: draftRoutineId, section: 'store', title: '식사 루틴 초안', body: draftRoutineBody,
   checkout_url: 'https://www.usana.com/s/test-draft-checkout', routine_slug: 'meal', published: false, created_at: '2026-12-03T00:00:00Z',
+  image_path: draftImage, image_alt: '',
+}, {
+  id: challengeId, section: 'challenges', title: '함께 걷기', body: '하루 한 번 걷기를 기록해 보세요.',
+  published: true, created_at: '2026-12-04T00:00:00Z', image_path: challengeImage, image_alt: '동네 산책 사진',
 }];
 const encode = (data) => Buffer.from(JSON.stringify(data)).toString('base64url');
 const accounts = ['admin', 'member'].map((role, i) => {
@@ -66,6 +77,21 @@ async function fixture(req, res) {
   };
   if (pathname === '/auth/v1/user') return current ? send(current.user) : send({ message: 'Not authenticated' }, 401);
   if (pathname === '/rest/v1/lab_admins') return send(current?.role === 'admin' ? [{ user_id: current.user.id }] : []);
+  if (pathname === '/rest/v1/lab_menu') return send([
+    { section: 'articles', label: '아티클' }, { section: 'challenges', label: '챌린지' },
+    { section: 'store', label: '스토어' }, { section: 'notes', label: '마이노트' },
+  ]);
+  const media = pathname.match(/^\/storage\/v1\/object\/(info\/)?lab-post-images\/([^/]+)$/);
+  if (media) {
+    const [, info, file] = media;
+    if (![articleImage, sleepImage, draftImage, challengeImage, replacementImage].includes(file)
+      || !(current?.role === 'admin' || rows.some((row) => row.published && row.image_path === file))) {
+      return send({ statusCode: '404', message: 'Object not found' }, 404);
+    }
+    if (info) return send({ id: file, name: file });
+    res.writeHead(200, { 'Content-Type': 'image/png' });
+    return res.end(imageBytes);
+  }
   if (pathname === '/rest/v1/rpc/lab_list_members') {
     let body = '';
     for await (const chunk of req) body += chunk;
@@ -80,7 +106,8 @@ async function fixture(req, res) {
   const matchingRows = rows.filter(({ id, section, published, routine_slug }) =>
     (!query.has('id') || query.get('id') === `eq.${id}`)
     && (!query.has('section') || query.get('section') === `eq.${section}`)
-    && (!query.has('routine_slug') || query.get('routine_slug') === `eq.${routine_slug}`)
+    && (!query.has('routine_slug') || (query.get('routine_slug') === 'not.is.null'
+      ? Boolean(routine_slug) : query.get('routine_slug') === `eq.${routine_slug}`))
     && (current?.role === 'admin' || published)
     && (!query.has('published') || published));
   if (req.method === 'PATCH' || req.method === 'POST') {
@@ -201,6 +228,10 @@ try {
     assert.equal(html.includes('name="checkout_url"'), category === 'store');
     assert.match(html, /초안 저장/);
     assert.match(html, /공개 게시/);
+    assert.match(html, /글 대표 이미지 \(선택\)/);
+    assert.match(html, /1600×900px/);
+    assert.match(html, /type="file"/);
+    assert.match(html, /name="image_path"/);
   }
   console.log('PASS category editors and preview modes');
 
@@ -210,6 +241,8 @@ try {
   const editHtml = await editing.text();
   assert.ok(editHtml.includes(`name="title" value="${seededTitle}"`), 'Saved title is not in the editor');
   assert.ok(editHtml.includes('현재 공개 글 보기'), 'Published article link is missing');
+  assert.ok(editHtml.includes(`${imageUrl(articleImage)}?preview=1`));
+  assert.ok(editHtml.includes('name="image_alt"'));
 
   // Submit the same progressive-enhancement form a browser receives with JS disabled.
   function actionData(html, values) {
@@ -232,14 +265,29 @@ try {
     id: postId, section: 'articles', title: '수정한 검색 제목',
     body: '첫 문단에서 독자의 질문에 답합니다.', intent: 'draft', ...overrides,
   });
-  const saved = await submit(admin);
+  const invalidImage = await submit(admin, { image_path: 'https://example.test/not-an-upload.png' });
+  assert.equal(invalidImage.status, 200);
+  assert.equal(writes.length, 0, 'A foreign URL must not be written as an image path');
+  const saved = await submit(admin, { image_path: replacementImage, image_alt: '저녁 습관 사진' });
   assert.equal(saved.status, 303, (await saved.text()).slice(0, 150));
   assert.match(saved.headers.get('location') ?? '', /result=draft/);
   assert.deepEqual(writes, [{ id: `eq.${postId}`, section: 'eq.articles', update: {
     title: '수정한 검색 제목', body: '첫 문단에서 독자의 질문에 답합니다.', checkout_url: null, published: false,
+    image_path: replacementImage, image_alt: '저녁 습관 사진',
   } }]);
   const reloaded = await check(editorPath, admin);
   assert.ok((await reloaded.text()).includes('name="title" value="수정한 검색 제목"'));
+  assert.equal((await check(imageUrl(articleImage))).status, 404);
+  assert.equal((await check(imageUrl(replacementImage))).status, 404);
+  assert.equal((await check(imageUrl(replacementImage), admin)).status, 404, 'Normal URLs use the public role');
+  for (const account of [null, member, oauthAdmin]) {
+    assert.equal((await check(`${imageUrl(replacementImage)}?preview=1`, account)).status, 404);
+  }
+  const privateImage = await check(`${imageUrl(replacementImage)}?preview=1`, admin);
+  assert.equal(privateImage.status, 200);
+  assert.match(privateImage.headers.get('cache-control'), /private, no-store/);
+  assert.equal(privateImage.headers.get('content-type'), 'image/png');
+  assert.deepEqual(Buffer.from(await privateImage.arrayBuffer()), imageBytes);
   console.log('PASS saved article loads and draft edit persists');
 
   const unfinished = await submit(admin, { intent: 'publish', body: '[작성할 내용]' });
@@ -253,7 +301,13 @@ try {
   assert.equal(writes[1].update.published, true);
   const publicPage = await check(`/lab/articles/${postId}`);
   assert.equal(publicPage.status, 200);
-  assert.match(await publicPage.text(), /수정한 검색 제목/);
+  const publicHtml = await publicPage.text();
+  assert.match(publicHtml, /수정한 검색 제목/);
+  assert.match(publicHtml, /alt="저녁 습관 사진"/);
+  const publicImage = await check(imageUrl(replacementImage));
+  assert.equal(publicImage.status, 200);
+  assert.match(publicImage.headers.get('cache-control'), /no-store/);
+  assert.equal((await check(imageUrl(draftImage))).status, 404);
   console.log('PASS unfinished template blocked and completed content publishes');
 
   for (const account of [undefined, member]) {
@@ -293,6 +347,7 @@ try {
   assert.equal(sleepPage.status, 200);
   const sleepHtml = await sleepPage.text();
   assert.ok(sleepHtml.includes(sleepPostTitle) && sleepHtml.includes(sleepBody));
+  assert.ok(sleepHtml.includes(imageUrl(sleepImage)));
   assert.ok(sleepHtml.includes(`href="${sleepCheckout}"`), 'The published post checkout is linked');
   for (const slug of ['meal', 'rest']) {
     const otherPage = await check(`/lab/store/${slug}`);
@@ -304,6 +359,7 @@ try {
   const catalog = await check('/lab/store');
   assert.equal(catalog.status, 200);
   const catalogHtml = await catalog.text();
+  assert.ok(catalogHtml.includes(imageUrl(sleepImage)) && !catalogHtml.includes(imageUrl(draftImage)));
   for (const slug of ['sleep', 'meal', 'gut', 'rest']) assert.ok(catalogHtml.includes(`href="/lab/store/${slug}"`));
   for (const hidden of [sleepPostTitle, sleepBody, sleepCheckout, '28 DAYS / 01']) assert.ok(!catalogHtml.includes(hidden));
   assert.match(catalogHtml, /<h1[^>]*>28일 프로그램<\/h1>/);
@@ -313,6 +369,24 @@ try {
   const catalogText = catalogHtml.replace(/<!--.*?-->/gs, '');
   for (const name of ['수면리듬', '식사편안', '장리듬', '쉼과회복']) assert.ok(catalogText.includes(`${name} 프로그램</h2>`));
   console.log('PASS store catalog shows four program cards; detail retains linked post and checkout');
+
+  for (const [path, images] of [
+    ['/lab', [replacementImage, challengeImage, sleepImage]],
+    ['/lab/articles', [replacementImage]],
+    ['/lab/challenges', [challengeImage]],
+    [`/lab/challenges/${challengeId}`, [challengeImage]],
+  ]) {
+    const response = await check(path);
+    assert.equal(response.status, 200);
+    const html = await response.text();
+    for (const name of images) assert.ok(html.includes(imageUrl(name)), `No cover for ${path}`);
+    assert.ok(!html.includes(imageUrl(draftImage)));
+  }
+  const clear = await submit(admin, { intent: 'publish', image_path: '', image_alt: '' });
+  assert.equal(clear.status, 303);
+  assert.equal(writes.at(-1).update.image_path, null);
+  assert.equal((await check(imageUrl(replacementImage))).status, 404);
+  console.log('PASS custom covers appear in each section; administrator-only previews, publication, and image removal verified');
 } finally {
   if (app && app.exitCode === null) {
     const closed = once(app, 'exit');

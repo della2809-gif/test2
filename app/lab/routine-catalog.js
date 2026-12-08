@@ -8,7 +8,7 @@ const cardStyles = {
   rest: { label: '회복' },
 };
 
-export default function RoutineCatalog({ cover, children }) {
+export default function RoutineCatalog({ cover, images, children }) {
   return <SectionShell
     title="28일 프로그램"
     description="나에게 맞는 프로그램으로 일상을 바꿔보세요."
@@ -20,10 +20,11 @@ export default function RoutineCatalog({ cover, children }) {
     <section className="lab-article-list lab-store-programs" aria-label="28일 프로그램 목록">
       {routines.map((routine) => {
         const { label, image } = cardStyles[routine.slug];
+        const chosenImage = images?.get(routine.slug)?.src ?? image;
         return <article className="lab-store-program" key={routine.slug}>
           <a className="lab-article-link" href={`/lab/store/${routine.slug}`}>
             <div className={`lab-article-thumb lab-program-thumb lab-program-thumb-${routine.slug}`} aria-hidden="true">
-              {image && <img src={image} alt="" loading="lazy" />}
+              {chosenImage && <img src={chosenImage} alt="" loading="lazy" />}
             </div>
             <div className="lab-article-info">
               <span className="lab-article-tag">{label}</span>

@@ -1,9 +1,11 @@
 import { articleSummary } from '../../lib/lab-articles';
 import SectionCover from './section-cover';
+import { postImage } from '../../lib/lab-post-images';
 
 export default function ChallengeFeature({ posts, cover }) {
   const [lead, ...more] = posts;
-  const video = cover && /\.(mp4|webm)$/.test(cover.object_path);
+  const image = postImage(lead);
+  const video = !image && cover && /\.(mp4|webm)$/.test(cover.object_path);
   const next = more.slice(0, 2);
   const leadUrl = lead ? `/lab/challenges/${lead.id}` : '/lab/challenges';
   return <section id="homepage-challenges" className="lab-campaign" aria-labelledby="campaign-title">
@@ -13,7 +15,8 @@ export default function ChallengeFeature({ posts, cover }) {
     </div>
     <div className="lab-campaign-grid">
       <article className="lab-campaign-lead">
-        {video ? <SectionCover media={cover} /> : <img src={cover?.url ?? '/assets/images/1f0973976e8e8.png'} alt={cover?.alt_text ?? ''} loading="lazy" />}
+        {video ? <SectionCover media={cover} /> : <img src={image?.src ?? cover?.url ?? '/assets/images/1f0973976e8e8.png'}
+          alt={image?.alt ?? cover?.alt_text ?? ''} loading="lazy" />}
         <div className="lab-campaign-lead-copy">
           <h3>{lead?.title ?? '28데이즈랩 챌린지'}</h3>
           <a className="lab-campaign-button" href={leadUrl}>{lead ? '챌린지 자세히 보기' : '챌린지 둘러보기'} ↗</a>

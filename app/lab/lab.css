@@ -91,6 +91,7 @@ body:has(.lab-news) .shell { padding-bottom: 0; }
 .lab-program-thumb-meal { background: var(--earth-blue); }
 .lab-program-thumb-gut { background: var(--earth-lime); }
 .lab-program-thumb-rest { background: #e8dbfa; }
+.lab-routine-image { width: 100%; aspect-ratio: 16 / 9; object-fit: cover; border-radius: 8px; }
 .earth-section-content .lab-panel { border-color: #222; }
 .earth-section-content .lab-panel > h1 { font-size: clamp(1.35rem, 4vw, 2rem); margin-top: 0; letter-spacing: -.04em; }
 .earth-content-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 280px), 1fr)); align-items: stretch; gap: 14px; }

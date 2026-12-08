@@ -4,12 +4,13 @@ import { labPublicClient, sectionMedia } from '../../lib/lab';
 import { articleBlocks, articleDate, articleImage, articleMinutes, articleSummary, previewArticles } from '../../lib/lab-articles';
 import { labBlogPosting, labBreadcrumbs, labMetadata, labPostId, labPreviewId, labWebPage, privateLabRobots, publicLabSections } from '../../lib/lab-seo';
 import StructuredData from './structured-data';
+import { postImage } from '../../lib/lab-post-images';
 
 const getContent = cache(async (section, id) => {
   if (!labPostId.test(id)) notFound();
   const db = labPublicClient();
   const [{ data, error }, cover] = await Promise.all([
-    db ? db.from('lab_posts').select('id,title,body,created_at')
+    db ? db.from('lab_posts').select('id,title,body,created_at,image_path,image_alt')
       .eq('id', id).eq('section', section).eq('published', true).maybeSingle() : {},
     sectionMedia(db, section),
   ]);
@@ -49,7 +50,7 @@ export default async function ContentDetail({ params, section = 'articles' }) {
       <h1>{article.title}</h1>
       <p className="lab-article-byline"><time dateTime={article.created_at}>{articleDate(article.created_at)}</time><span>약 {articleMinutes(article.body)}분 읽기</span></p>
     </div>
-    <img className="lab-article-detail-image" src={image} alt="" />
+    <img className="lab-article-detail-image" src={image} alt={postImage(article)?.alt ?? ''} />
     <div className={headings.length ? 'lab-article-reading with-toc' : 'lab-article-reading'}>
       {headings.length > 0 && <nav aria-label="글 목차" className="lab-article-toc"><h2>목차</h2>
         <ol>{headings.map(({ id: headingId, heading }) => <li key={headingId}><a href={`#${headingId}`}>{heading}</a></li>)}</ol>
