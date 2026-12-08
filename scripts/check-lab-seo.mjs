@@ -10,11 +10,11 @@ const samplePaths = [
   '/lab/challenges/29000000-0000-4000-8000-000000000001',
 ];
 
-async function load(path, host) {
+async function load(path) {
   const response = await fetch(new URL(path, base), {
     redirect: 'manual',
     // Next wraps metadata differently for crawler and browser requests.
-    headers: { 'user-agent': 'Googlebot', ...(base.origin !== canonical && { host: host ?? new URL(canonical).hostname }) },
+    headers: { 'user-agent': 'Googlebot' },
     signal: AbortSignal.timeout(20000),
   });
   return { response, body: await response.text() };
@@ -103,27 +103,18 @@ const checks = {
         : routinePaths.includes(path) ? ['WebPage', 'BreadcrumbList'] : [])));
     assert.equal(new Set(titles).size, titles.length, 'public titles must be distinct');
   },
-  'Home alias and domain isolation': async () => {
+  '28DaysLab home and retired landing': async () => {
     await checkPage('/lab', ['WebSite', 'Organization'], labHomePath);
     const { body: home } = await load(labHomePath);
     for (const marker of ['28데이즈랩은', '새로운 아티클', '28일 루틴프로그램', '카카오톡으로 소식 받기']) {
       assert.ok(home.includes(marker), 'Missing Lab home content: ' + marker);
     }
     assert.match(home, /<a class="lab-logo" href="\/">/);
+    assert.ok(!home.includes('지구랩 홈'));
     const landing = await load('/index.html');
-    assert.equal(landing.response.status, 200);
-    assert.match(landing.body, /<title>ZIGULAB/);
-    assert.match(landing.response.headers.get('x-robots-tag') ?? '', /noindex/);
-    if (base.origin !== canonical) {
-      const apex = await load(labHomePath, '28dayslab.space');
-      assert.equal(apex.response.status, 200);
-      assert.match(apex.body, /<a class="lab-logo" href="\/">/);
-      for (const host of ['localhost', 'test2-nine-rouge.vercel.app', '28dayslab.space.example.test']) {
-        const other = await load(labHomePath, host);
-        assert.equal(other.response.status, 200, host);
-        assert.match(other.body, /<title>ZIGULAB/, host);
-      }
-    }
+    assert.equal(landing.response.status, 308);
+    assert.equal(new URL(landing.response.headers.get('location'), base).pathname, labHomePath);
+    assert.doesNotMatch(landing.body, /<title>ZIGULAB/);
   },
   'Canonical sitemap': checkSitemap,
   'Crawler rules': checkRobots,
