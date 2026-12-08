@@ -333,7 +333,7 @@ try {
   assert.match(publicHtml, /수정한 검색 제목/);
   assert.match(publicHtml, /alt="저녁 습관 사진"/);
   assert.ok(publicHtml.includes('class="lab-youtube-frame"') && publicHtml.includes(youtubeVideo(storyVideoId).embed.replaceAll('&', '&amp;')));
-  assert.ok(publicHtml.includes(`href="${youtubeVideo(storyVideoId).watch}"`));
+  assert.ok(!publicHtml.includes(`href="${youtubeVideo(storyVideoId).watch}"`) && !publicHtml.includes('YouTube에서 보기'));
   assert.ok(!publicHtml.includes('autoplay=1'));
   const publicImage = await check(imageUrl(replacementImage));
   assert.equal(publicImage.status, 200);
@@ -380,6 +380,7 @@ try {
   assert.ok(sleepHtml.includes(sleepPostTitle) && sleepHtml.includes(sleepBody));
   assert.ok(sleepHtml.includes(imageUrl(sleepImage)));
   assert.ok(sleepHtml.includes(youtubeVideo(sleepVideoId).embed.replaceAll('&', '&amp;')));
+  assert.ok(!sleepHtml.includes('YouTube에서 보기'));
   assert.ok(sleepHtml.includes(`href="${sleepCheckout}"`), 'The published post checkout is linked');
   for (const slug of ['meal', 'rest']) {
     const otherPage = await check(`/lab/store/${slug}`);
@@ -415,6 +416,7 @@ try {
     for (const url of images) assert.ok(html.includes(url), `No cover or player for ${path}`);
     assert.ok(!html.includes(imageUrl(draftImage)) && !html.includes(draftVideoId));
     if (!path.endsWith(challengeId)) assert.ok(!html.includes('<iframe'), 'Cards must not load the video player');
+    else assert.ok(!html.includes('YouTube에서 보기'));
   }
   const clearVideo = await submit(admin, { intent: 'publish', youtube_url: '' });
   assert.equal(clearVideo.status, 303);
