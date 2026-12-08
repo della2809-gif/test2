@@ -7,6 +7,7 @@ import StructuredData from './structured-data';
 import { postImage } from '../../lib/lab-post-images';
 import { youtubeVideo } from '../../lib/lab-youtube.mjs';
 import YoutubePlayer from './youtube-player';
+import InlinePostImage from './inline-post-image';
 
 const getContent = cache(async (section, id) => {
   if (!labPostId.test(id)) notFound();
@@ -65,7 +66,7 @@ export default async function ContentDetail({ params, section = 'articles' }) {
         <YoutubePlayer video={video} title={article.title} />
         {blocks.map((block) => block.heading
           ? <h2 key={block.id} id={block.id}>{block.heading}</h2>
-          : <p key={block.id}>{block.text}</p>)}
+          : block.image ? <InlinePostImage key={block.id} {...block.image} /> : <p key={block.id}>{block.text}</p>)}
       </article>
     </div>
   </div>;

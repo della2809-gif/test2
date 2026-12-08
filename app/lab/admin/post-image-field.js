@@ -1,9 +1,8 @@
 'use client';
 
 import { useState } from 'react';
-import { createClient } from '@supabase/supabase-js';
-import { preparePostImage } from '../actions';
-import { postImage, postImageBucket, postImageFiles, postImageMaxBytes } from '../../../lib/lab-post-images';
+import { postImage, postImageFiles } from '../../../lib/lab-post-images';
+import { uploadPostImage } from './upload-post-image';
 
 const slots = {
   articles: [['홈 대표', '16 / 10'], ['홈 보조', '4 / 3'], ['목록', '16 / 9'], ['상세 상단', '2 / 1']],
@@ -20,26 +19,14 @@ export default function PostImageField({ section, path, alt, onPath, onAlt, busy
     const file = input.files?.[0];
     input.value = '';
     if (!file || busy || pending) return;
-    if (!postImageFiles.has(file.type) || file.size < 1 || file.size > postImageMaxBytes) {
-      setMessage('JPG, PNG, WebP 파일을 최대 4MB까지 선택해 주세요.');
-      return;
-    }
     onBusy(true);
     setMessage('이미지를 올리는 중입니다…');
     try {
-      const target = await preparePostImage(file.type, file.size);
+      const target = await uploadPostImage(file);
       if (target.error) return setMessage(target.error);
-      const client = createClient(target.url, target.key, {
-        auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false },
-      });
-      const { error } = await client.storage.from(postImageBucket)
-        .uploadToSignedUrl(target.path, target.token, file, { contentType: file.type });
-      if (error) return setMessage('업로드하지 못했습니다. 파일을 다시 선택해 주세요.');
       onPath(target.path);
       onAlt('');
       setMessage('업로드했습니다. 초안 저장 또는 공개 게시를 눌러 글에 연결하세요.');
-    } catch {
-      setMessage('이미지를 올리지 못했습니다. 다시 시도해 주세요.');
     } finally {
       onBusy(false);
     }

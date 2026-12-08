@@ -9,6 +9,8 @@ import { articleSummary } from '../../../../lib/lab-writing';
 import { postImage } from '../../../../lib/lab-post-images';
 import { youtubeVideo } from '../../../../lib/lab-youtube.mjs';
 import YoutubePlayer from '../../youtube-player';
+import InlinePostImage from '../../inline-post-image';
+import { bodySegments } from '../../../../lib/lab-inline-images.mjs';
 
 const getPublishedRoutinePost = cache(async (slug) => {
   const db = labPublicClient();
@@ -51,7 +53,8 @@ export default async function RoutineDetail({ params }) {
       <RoutineCard routine={routine} cover image={postImage(post)} />
       <div className="routine-info">
         {post ? <><h2>{post.title}</h2><YoutubePlayer video={youtubeVideo(post.youtube_id)} title={post.title} />
-          <p className="lab-copy">{post.body}</p></> : <>
+          {bodySegments(post.body).map((part) => part.path ? <InlinePostImage key={part.start} {...part} />
+            : part.text.trim() && <p className="lab-copy" key={part.start}>{part.text.trim()}</p>)}</> : <>
         <h2>작은 실천으로 채우는 28일</h2>
         <p>{routine.description}</p>
         <h3>이렇게 실천해요</h3>

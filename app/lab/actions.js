@@ -5,6 +5,7 @@ import { revalidatePath } from 'next/cache';
 import { authClient } from '../../lib/supabase';
 import { routines } from '../../lib/routines';
 import { isPostImageName, postImageBucket, postImageFiles, postImageMaxBytes } from '../../lib/lab-post-images';
+import { inlineImages, maxInlineImages, maxPostBody } from '../../lib/lab-inline-images.mjs';
 import { youtubeIdFromUrl } from '../../lib/lab-youtube.mjs';
 import { labAdmin, labOrigin, labPublicClient, labSession, mediaBucket, mediaExtensions, sections, usanaLink } from '../../lib/lab';
 
@@ -120,12 +121,12 @@ export async function savePost(_previousState, form) {
   const section = field(form, 'section');
   const path = ['articles', 'challenges', 'store'].includes(section) ? `/lab/admin?view=${section}` : '/lab/admin';
   const title = field(form, 'title');
-  const body = field(form, 'body');
+  const body = field(form, 'body').replaceAll('\r\n', '\n').replaceAll('\r', '\n');
   const intent = field(form, 'intent');
   const routineSlug = field(form, 'routine_slug');
   const checkout_url = section === 'store' ? usanaLink(field(form, 'checkout_url')) : null;
   if ((id && !uuid.test(id)) || !['articles', 'challenges', 'store'].includes(section) ||
-      !['draft', 'publish'].includes(intent) || !title || title.length > 120 || !body || body.length > 24000) {
+      !['draft', 'publish'].includes(intent) || !title || title.length > 120 || !body || body.length > maxPostBody) {
     return { error: '제목과 본문을 입력하고 글자 수를 확인해 주세요.' };
   }
   if (intent === 'publish' && /\[작성할 내용\]/.test(body)) {
@@ -145,9 +146,12 @@ export async function savePost(_previousState, form) {
   if ((imagePath && !isPostImageName(imagePath)) || imageAlt.length > 160) {
     return { error: '대표 이미지 또는 이미지 설명을 확인해 주세요.' };
   }
-  if (imagePath) {
-    const { data: object, error: lookupError } = await db.storage.from(postImageBucket).info(imagePath);
-    if (lookupError || !object) return { error: '업로드한 이미지를 확인하지 못했습니다. 파일을 다시 올려 주세요.' };
+  const inline = inlineImages(body);
+  if (inline.length > maxInlineImages) return { error: '본문 사진은 글당 최대 10장까지 넣을 수 있습니다.' };
+  const paths = [...new Set([imagePath, ...inline.map((image) => image.path)].filter(Boolean))];
+  const images = await Promise.all(paths.map((path) => db.storage.from(postImageBucket).info(path)));
+  if (images.some(({ data, error }) => error || !data)) {
+    return { error: '업로드한 이미지를 확인하지 못했습니다. 해당 사진을 다시 올려 주세요.' };
   }
   const row = { title, body, checkout_url, published, ...(section === 'store' ? { routine_slug: routineSlug || null } : {}) };
   if (form.has('image_path')) Object.assign(row, { image_path: imagePath || null, image_alt: imagePath ? imageAlt : '' });

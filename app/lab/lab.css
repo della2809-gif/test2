@@ -37,6 +37,8 @@ body:has(.lab) .shell { width: min(1100px, 100% - 28px); margin: 0 auto; padding
 .lab .lab-kakao { background: #fee500; color: #191919; }
 .lab .lab-secondary { background: #e5eee8; color: #15382e; }
 .lab-copy { white-space: pre-wrap; }
+.lab-inline-image { margin: 24px 0; }
+.lab-inline-image img { display: block; max-width: 100%; height: auto; margin-inline: auto; border-radius: 12px; }
 .lab-cover { margin: 0 0 18px; border-radius: 12px; overflow: hidden; background: #e9ede8; }
 .lab-cover img, .lab-cover video { display: block; width: 100%; max-height: 500px; object-fit: contain; }
 body:has(.lab-earth) { background: #f5f4ee; color: #111; }

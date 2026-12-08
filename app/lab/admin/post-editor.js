@@ -5,8 +5,11 @@ import { labCanonicalOrigin, labMetadata } from '../../../lib/lab-seo';
 import { inspectWriting, writingGuides } from '../../../lib/lab-writing';
 import { routines } from '../../../lib/routines';
 import { youtubeIdFromUrl, youtubeVideo } from '../../../lib/lab-youtube.mjs';
+import { bodyWithoutImages, inlineImageMarker, inlineImages, insertInlineImage, maxInlineImages, maxPostBody } from '../../../lib/lab-inline-images.mjs';
+import { postImage, postImageFiles } from '../../../lib/lab-post-images';
 import { savePost } from '../actions';
 import PostImageField from './post-image-field';
+import { uploadPostImage } from './upload-post-image';
 
 export default function PostEditor({ section, post }) {
   const [title, setTitle] = useState(post?.title ?? '');
@@ -17,12 +20,16 @@ export default function PostEditor({ section, post }) {
   const [imageAlt, setImageAlt] = useState(post?.image_alt ?? '');
   const [videoUrl, setVideoUrl] = useState(youtubeVideo(post?.youtube_id)?.watch ?? '');
   const [uploading, setUploading] = useState(false);
+  const [bodyImageStatus, setBodyImageStatus] = useState('');
   const [state, action, pending] = useActionState(savePost, null);
   const bodyInput = useRef(null);
+  const bodyFile = useRef(null);
+  const bodyPosition = useRef(null);
   const store = section === 'store';
   const guide = writingGuides[section];
   const video = youtubeVideo(youtubeIdFromUrl(videoUrl));
   const result = inspectWriting(title.trim(), body.trim(), section);
+  const pictures = inlineImages(body);
   const storePath = routineSlug ? `/lab/store/${routineSlug}` : '/lab/store';
   const publishedPath = post?.published ? (store ? (post.routine_slug ? `/lab/store/${post.routine_slug}` : null) : `/lab/${section}/${post.id}`) : null;
   const metadata = (!store || routineSlug) && labMetadata({
@@ -35,6 +42,38 @@ export default function PostEditor({ section, post }) {
     const sections = guide.sections.map((heading) => `${store ? '' : '## '}${heading}\n[작성할 내용]`);
     setBody(['[작성할 내용]', ...sections].join('\n\n'));
     bodyInput.current?.focus();
+  }
+
+  async function insertBodyFile(event) {
+    const input = event.currentTarget;
+    const file = input.files?.[0];
+    input.value = '';
+    if (!file || uploading || pending) return;
+    if (pictures.length >= maxInlineImages || body.length > maxPostBody - 235) {
+      setBodyImageStatus('본문은 24,000자, 사진은 최대 10장까지 넣을 수 있습니다.');
+      return;
+    }
+    setUploading(true);
+    setBodyImageStatus('본문에 넣을 사진을 올리는 중입니다…');
+    try {
+      const result = await uploadPostImage(file);
+      if (result.error) return setBodyImageStatus(result.error);
+      const next = insertInlineImage(body, bodyPosition.current ?? body.length, result.path, '');
+      setBody(next.body);
+      setBodyImageStatus('사진을 넣었습니다. 아래에서 사진 설명을 추가하고 글을 저장하세요.');
+      requestAnimationFrame(() => {
+        bodyInput.current?.focus();
+        bodyInput.current?.setSelectionRange(next.caret, next.caret);
+      });
+    } finally {
+      setUploading(false);
+    }
+  }
+
+  function changeBodyImage(picture, replacement) {
+    const next = body.slice(0, picture.start) + replacement + body.slice(picture.end);
+    if (next.length <= maxPostBody) setBody(next);
+    else setBodyImageStatus('본문이 너무 깁니다. 글을 조금 줄여 주세요.');
   }
 
   return <form action={action} className="admin-post-editor" onSubmit={(event) => {
@@ -65,10 +104,29 @@ export default function PostEditor({ section, post }) {
         </fieldset>
         <div className="admin-editor-body-head">
           <label htmlFor="lab-post-body">본문</label>
-          <button className="lab-secondary" type="button" onClick={insertTemplate} disabled={Boolean(body.trim()) || pending}>작성 틀 넣기</button>
+          <div>
+            <button type="button" className="lab-secondary" disabled={uploading || pending || pictures.length >= maxInlineImages}
+              aria-describedby="lab-body-image-guide" onClick={() => {
+                bodyPosition.current = bodyInput.current?.selectionEnd;
+                bodyFile.current?.click();
+              }}>본문에 이미지 넣기</button>
+            <button className="lab-secondary" type="button" onClick={insertTemplate} disabled={Boolean(body.trim()) || uploading || pending}>작성 틀 넣기</button>
+          </div>
         </div>
+        <input type="file" ref={bodyFile} hidden accept={[...postImageFiles.keys()].join(',')} onChange={insertBodyFile} />
         <textarea id="lab-post-body" ref={bodyInput} name="body" value={body} onChange={(e) => setBody(e.target.value)}
-          rows={13} maxLength={24000} aria-describedby="lab-post-body-help" required />
+          rows={13} maxLength={maxPostBody} readOnly={uploading || pending} aria-describedby="lab-post-body-help lab-body-image-guide" required />
+        <p className="admin-editor-hint" id="lab-body-image-guide">커서가 있는 줄 아래에 사진을 넣습니다. JPG·PNG·WebP, 한 장 4MB, 글당 10장까지. 본문에서는 사진 비율을 유지하며 자르지 않습니다.</p>
+        {bodyImageStatus && <p role="status">{bodyImageStatus}</p>}
+        {pictures.length > 0 && <ol className="admin-body-images" aria-label="본문에 들어간 이미지 미리보기">
+          {pictures.map((picture, index) => <li key={`${picture.path}-${index}`}>
+            <img src={postImage({ image_path: picture.path }, true).src} alt="" loading="lazy" />
+            <label>사진 {index + 1} 설명 (선택)<input value={picture.alt} maxLength={160} disabled={uploading || pending}
+              onChange={(event) => changeBodyImage(picture, inlineImageMarker(picture.path, event.target.value))} /></label>
+            <button type="button" className="lab-secondary" disabled={uploading || pending}
+              onClick={() => changeBodyImage(picture, '')}>사진 {index + 1} 빼기</button>
+          </li>)}
+        </ol>}
         <p className="admin-editor-hint" id="lab-post-body-help">{store ? '첫 문단에 상품 구성과 이용 방법을 적고, 구매는 유사나에서 진행된다고 안내하세요.' :
           <>첫 문단에서 독자의 질문에 바로 답하세요. 새 줄에 <code>## 소제목</code>을 입력하면 공개 상세의 목차에 표시됩니다.</>}</p>
         {store && <label>유사나 구매 링크<input name="checkout_url" type="url" value={checkout} onChange={(e) => setCheckout(e.target.value)} maxLength={2048} required /></label>}
@@ -80,7 +138,7 @@ export default function PostEditor({ section, post }) {
           <h4>{metadata ? '검색·공유 텍스트 미리보기' : '스토어 상품 내용 미리보기'}</h4>
           <small>{store ? (routineSlug ? `${labCanonicalOrigin}${storePath}` : '루틴 연결 전에는 공개 페이지에 표시되지 않습니다.') : publishedPath ? `${labCanonicalOrigin}${publishedPath}` : '게시하면 글 주소가 생성됩니다.'}</small>
           <strong>{metadata ? metadata.title : title.trim() || '상품 제목'}</strong>
-          <p className={!metadata ? 'lab-copy' : undefined}>{metadata ? metadata.description || '본문을 입력하면 검색 설명이 표시됩니다.' : body.trim() || '상품 소개를 입력해 주세요.'}</p>
+          <p className={!metadata ? 'lab-copy' : undefined}>{metadata ? metadata.description || '본문을 입력하면 검색 설명이 표시됩니다.' : bodyWithoutImages(body).trim() || '상품 소개를 입력해 주세요.'}</p>
           <p className="admin-editor-hint">{store && routineSlug ? '게시하면 이 루틴 상세에 제목·본문과 구매 링크가 표시됩니다.' : store ? '스토어에는 네 프로그램 카드만 표시됩니다. 방문자에게 글을 보여주려면 루틴을 연결해 주세요.' :
             '현재 사이트가 제공하는 제목과 설명입니다. 검색 서비스는 실제 표시 문구를 바꿀 수 있습니다.'}</p>
         </section>

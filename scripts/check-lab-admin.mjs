@@ -5,6 +5,7 @@ import { createServer } from 'node:http';
 import { fileURLToPath } from 'node:url';
 import { youtubeIdFromUrl, youtubeVideo } from '../lib/lab-youtube.mjs';
 import { postSearchFilter, searchInput } from '../lib/lab-search.mjs';
+import { inlineImageMarker, inlineImages, insertInlineImage } from '../lib/lab-inline-images.mjs';
 
 // Local-only smoke test: all accounts, sessions, and writes exist in this fixture.
 // Prerequisite: npm run build. The script never contacts a real Supabase project.
@@ -17,6 +18,7 @@ const draftRoutineId = '31000000-0000-4000-8000-000000000004';
 const challengeId = '31000000-0000-4000-8000-000000000005';
 const imageFile = (id) => `34000000-0000-4000-8000-00000000000${id}.png`;
 const [articleImage, sleepImage, draftImage, challengeImage, replacementImage] = [1, 2, 3, 4, 5].map(imageFile);
+const [articleInline, sleepInline, draftInline, challengeInline] = [6, 7, 8, 9].map(imageFile);
 const imageBytes = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVQIHWP4z8DwHwAFgAI/ScLbtAAAAABJRU5ErkJggg==', 'base64');
 const imageUrl = (name) => `/lab/post-images/${name}`;
 const storyVideoId = 'M7lc1UVf-VE';
@@ -50,6 +52,10 @@ const rows = [{
   published: true, created_at: '2026-12-04T00:00:00Z', image_path: challengeImage, image_alt: '동네 산책 사진',
   youtube_id: challengeVideoId,
 }];
+for (const [id, image] of [[sleepPostId, sleepInline], [draftRoutineId, draftInline], [challengeId, challengeInline]]) {
+  const row = rows.find((row) => row.id === id);
+  row.body += '\n\n' + inlineImageMarker(image, '본문 사진 설명') + '\n\n사진 다음 문단입니다.';
+}
 const encode = (data) => Buffer.from(JSON.stringify(data)).toString('base64url');
 const accounts = ['admin', 'member'].map((role, i) => {
   const user = {
@@ -96,8 +102,9 @@ async function fixture(req, res) {
   const media = pathname.match(/^\/storage\/v1\/object\/(info\/)?lab-post-images\/([^/]+)$/);
   if (media) {
     const [, info, file] = media;
-    if (![articleImage, sleepImage, draftImage, challengeImage, replacementImage].includes(file)
-      || !(current?.role === 'admin' || rows.some((row) => row.published && row.image_path === file))) {
+    if (![articleImage, sleepImage, draftImage, challengeImage, replacementImage, articleInline, sleepInline, draftInline, challengeInline].includes(file)
+      || !(current?.role === 'admin' || rows.some((row) => row.published && (row.image_path === file
+        || ((row.section !== 'store' || row.routine_slug) && inlineImages(row.body).some((image) => image.path === file)))))) {
       return send({ statusCode: '404', message: 'Object not found' }, 404);
     }
     if (info) return send({ id: file, name: file });
@@ -291,6 +298,7 @@ try {
     assert.match(html, /type="file"/);
     assert.match(html, /name="image_path"/);
     assert.match(html, /name="youtube_url"/);
+    assert.match(html, /본문에 이미지 넣기/);
   }
   console.log('PASS category editors and preview modes');
 
@@ -331,11 +339,17 @@ try {
   assert.equal(invalidVideo.status, 200);
   assert.match(await invalidVideo.text(), /유튜브 동영상의 공유 링크를 입력해 주세요/);
   assert.equal(writes.length, 0);
-  const saved = await submit(admin, { image_path: replacementImage, image_alt: '저녁 습관 사진', youtube_url: videoLink });
+  const originalBody = '첫 문단에서 독자의 질문에 답합니다.\n\n마지막 문단입니다.';
+  const withInline = insertInlineImage(originalBody, 4, articleInline, '기록한 수면 일기').body;
+  assert.deepEqual(inlineImages(withInline).map(({ path }) => path), [articleInline]);
+  const unmatched = await submit(admin, { body: originalBody + '\n' + inlineImageMarker(imageFile(0), '없는 이미지') });
+  assert.match(await unmatched.text(), /업로드한 이미지를 확인하지 못했습니다/);
+  assert.equal(writes.length, 0);
+  const saved = await submit(admin, { body: withInline, image_path: replacementImage, image_alt: '저녁 습관 사진', youtube_url: videoLink });
   assert.equal(saved.status, 303, (await saved.text()).slice(0, 150));
   assert.match(saved.headers.get('location') ?? '', /result=draft/);
   assert.deepEqual(writes, [{ id: `eq.${postId}`, section: 'eq.articles', update: {
-    title: '수정한 검색 제목', body: '첫 문단에서 독자의 질문에 답합니다.', checkout_url: null, published: false,
+    title: '수정한 검색 제목', body: withInline, checkout_url: null, published: false,
     image_path: replacementImage, image_alt: '저녁 습관 사진',
     youtube_id: storyVideoId,
   } }]);
@@ -346,6 +360,10 @@ try {
   assert.equal((await check(`/lab/articles/${postId}`)).status, 404, 'Draft video must not be rendered');
   assert.equal((await check(imageUrl(articleImage))).status, 404);
   assert.equal((await check(imageUrl(replacementImage))).status, 404);
+  assert.equal((await check(imageUrl(articleInline))).status, 404);
+  assert.equal((await check(imageUrl(draftInline))).status, 404);
+  assert.equal((await check(`${imageUrl(articleInline)}?preview=1`, admin)).status, 200);
+  assert.ok(reloadedHtml.includes(`${imageUrl(articleInline)}?preview=1`));
   assert.equal((await check(imageUrl(replacementImage), admin)).status, 404, 'Normal URLs use the public role');
   for (const account of [null, member, oauthAdmin]) {
     assert.equal((await check(`${imageUrl(replacementImage)}?preview=1`, account)).status, 404);
@@ -361,7 +379,7 @@ try {
   assert.equal(unfinished.status, 200);
   assert.match(await unfinished.text(), /본문의 \[작성할 내용\]을 모두 채운 뒤 게시해 주세요/);
   assert.equal(writes.length, 1, 'An unfinished template must not be published');
-  const published = await submit(admin, { intent: 'publish' });
+  const published = await submit(admin, { intent: 'publish', body: withInline });
   assert.equal(published.status, 303);
   assert.match(published.headers.get('location') ?? '', /result=published/);
   assert.equal(writes.length, 2);
@@ -371,6 +389,12 @@ try {
   const publicHtml = await publicPage.text();
   assert.match(publicHtml, /수정한 검색 제목/);
   assert.match(publicHtml, /alt="저녁 습관 사진"/);
+  const inlineRendered = publicHtml.indexOf(`<img src="${imageUrl(articleInline)}" alt="기록한 수면 일기"`);
+  assert.ok(inlineRendered > publicHtml.indexOf('<p>첫 문단에서 독자의 질문에 답합니다.</p>'));
+  assert.ok(publicHtml.indexOf('<p>마지막 문단입니다.</p>') > inlineRendered);
+  assert.equal((await check(imageUrl(articleInline))).status, 200);
+  assert.ok(!(await (await check('/lab/articles')).text()).includes('[[사진:'));
+  assert.ok(!(await (await search('마지막 문단')).text()).includes(articleInline));
   assert.ok(publicHtml.includes('class="lab-youtube-frame"') && publicHtml.includes(youtubeVideo(storyVideoId).embed.replaceAll('&', '&amp;')));
   assert.ok(!publicHtml.includes(`href="${youtubeVideo(storyVideoId).watch}"`) && !publicHtml.includes('YouTube에서 보기'));
   assert.ok(!publicHtml.includes('autoplay=1'));
@@ -418,6 +442,8 @@ try {
   const sleepHtml = await sleepPage.text();
   assert.ok(sleepHtml.includes(sleepPostTitle) && sleepHtml.includes(sleepBody));
   assert.ok(sleepHtml.includes(imageUrl(sleepImage)));
+  assert.ok(sleepHtml.includes(imageUrl(sleepInline)));
+  assert.equal((await check(imageUrl(sleepInline))).status, 200);
   assert.ok(sleepHtml.includes(youtubeVideo(sleepVideoId).embed.replaceAll('&', '&amp;')));
   assert.ok(!sleepHtml.includes('YouTube에서 보기'));
   assert.ok(sleepHtml.includes(`href="${sleepCheckout}"`), 'The published post checkout is linked');
@@ -447,7 +473,7 @@ try {
     ['/lab', [storyVideoId, challengeVideoId, sleepVideoId].map((id) => youtubeVideo(id).thumbnail)],
     ['/lab/articles', [youtubeVideo(storyVideoId).thumbnail]],
     ['/lab/challenges', [youtubeVideo(challengeVideoId).thumbnail]],
-    [`/lab/challenges/${challengeId}`, [imageUrl(challengeImage), youtubeVideo(challengeVideoId).embed.replaceAll('&', '&amp;')]],
+    [`/lab/challenges/${challengeId}`, [imageUrl(challengeImage), imageUrl(challengeInline), youtubeVideo(challengeVideoId).embed.replaceAll('&', '&amp;')]],
   ]) {
     const response = await check(path);
     assert.equal(response.status, 200);
@@ -459,6 +485,7 @@ try {
   }
   const clearVideo = await submit(admin, { intent: 'publish', youtube_url: '' });
   assert.equal(clearVideo.status, 303);
+  assert.equal((await check(imageUrl(articleInline))).status, 404, 'Deleting the inline marker closes the image address');
   assert.equal(writes.at(-1).update.youtube_id, null);
   assert.ok((await (await check('/lab/articles')).text()).includes(imageUrl(replacementImage)));
   assert.ok(!(await (await check(`/lab/articles/${postId}`)).text()).includes('<iframe'));
