@@ -1,5 +1,6 @@
-import { labPublicClient, sections } from '../../lib/lab';
+import { labVisibleMenu, sections } from '../../lib/lab';
 import { labHomePath } from '../../lib/lab-host.mjs';
+import SearchForm from './search-form';
 import './lab.css';
 import '../../public/routines.css';
 
@@ -7,12 +8,11 @@ export const metadata = { title: '28데이즈랩', description: '28데이즈랩 
 export const dynamic = 'force-dynamic';
 
 export default async function LabLayout({ children }) {
-  const db = labPublicClient();
-  const { data } = db ? await db.from('lab_menu').select('id,label,section').eq('visible', true).order('position').order('id') : {};
-  const menu = data ?? Array.from(sections, ([section, label]) => ({ id: section, section, label }));
+  const menu = await labVisibleMenu() ?? Array.from(sections, ([section, label]) => ({ id: section, section, label }));
   return <div className="lab">
     <header><a className="lab-logo" href={labHomePath}>28DAYS<span>LAB</span></a>
       <nav aria-label="28데이즈랩 메뉴">{menu.map(({ id, section, label }) => <a key={id} href={`/lab/${section}`}>{label}</a>)}</nav>
+      <SearchForm header />
     </header>
     {children}
     <footer className="lab-footer">

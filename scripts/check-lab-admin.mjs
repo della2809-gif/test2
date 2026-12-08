@@ -4,6 +4,7 @@ import { once } from 'node:events';
 import { createServer } from 'node:http';
 import { fileURLToPath } from 'node:url';
 import { youtubeIdFromUrl, youtubeVideo } from '../lib/lab-youtube.mjs';
+import { postSearchFilter, searchInput } from '../lib/lab-search.mjs';
 
 // Local-only smoke test: all accounts, sessions, and writes exist in this fixture.
 // Prerequisite: npm run build. The script never contacts a real Supabase project.
@@ -28,8 +29,10 @@ const sleepBody = '관리자에서 게시한 수면 루틴 본문입니다.';
 const draftRoutineBody = '이 루틴의 미공개 초안 본문입니다.';
 const sleepCheckout = 'https://www.usana.com/s/test-example-checkout';
 const seededTitle = '저장된 생활습관 아티클';
+let hiddenMenu = '';
+const sharedKeyword = '라벤더';
 const rows = [{
-  id: postId, section: 'articles', title: seededTitle, body: '일상에서 작은 실천을 하나씩 기록합니다.',
+  id: postId, section: 'articles', title: seededTitle, body: '일상에서 작은 실천을 하나씩 기록합니다. ' + '앞 문장. '.repeat(28) + '라벤더 향을 기록할 때는 3.5로 표시합니다.',
   checkout_url: null, published: true, created_at: '2026-12-01T00:00:00Z',
   image_path: articleImage, image_alt: '작은 실천 사진',
 }, {
@@ -87,9 +90,9 @@ async function fixture(req, res) {
   if (pathname === '/auth/v1/user') return current ? send(current.user) : send({ message: 'Not authenticated' }, 401);
   if (pathname === '/rest/v1/lab_admins') return send(current?.role === 'admin' ? [{ user_id: current.user.id }] : []);
   if (pathname === '/rest/v1/lab_menu') return send([
-    { section: 'articles', label: '아티클' }, { section: 'challenges', label: '챌린지' },
-    { section: 'store', label: '스토어' }, { section: 'notes', label: '마이노트' },
-  ]);
+    { id: 'articles', section: 'articles', label: '아티클' }, { id: 'challenges', section: 'challenges', label: '챌린지' },
+    { id: 'store', section: 'store', label: '스토어' }, { id: 'notes', section: 'notes', label: '마이노트' },
+  ].filter(({ section }) => section !== hiddenMenu));
   const media = pathname.match(/^\/storage\/v1\/object\/(info\/)?lab-post-images\/([^/]+)$/);
   if (media) {
     const [, info, file] = media;
@@ -112,6 +115,21 @@ async function fixture(req, res) {
     return send(remaining);
   }
   if (pathname !== '/rest/v1/lab_posts') return send([]);
+  if (query.has('or')) {
+    assert.equal(current, undefined, 'Search must always use the public role, even for a signed in administrator');
+    assert.equal(query.get('published'), 'eq.true');
+    const permitted = query.get('section')?.slice(4, -1).split(',');
+    assert.ok(permitted?.length && !permitted.includes('notes'));
+    const actualFilter = query.get('or');
+    const terms = [...actualFilter.matchAll(/title\.imatch\.("(?:\\.|[^"\\])*")/g)]
+      .map(([, value]) => value.slice(1, -1).replace(/\\([\\"])/g, '$1'));
+    assert.ok(terms.length);
+    const relevant = rows.filter(({ title, body, section, routine_slug, published }) =>
+      published && permitted.includes(section) && (section !== 'store' || ['sleep', 'meal', 'gut', 'rest'].includes(routine_slug))
+      && terms.every((t) => new RegExp(t, 'iu').test(title) || new RegExp(t, 'iu').test(body)));
+    const offset = Number(query.get('offset') || 0);
+    return send(relevant.slice(offset, offset + Number(query.get('limit') || 13)));
+  }
   const matchingRows = rows.filter(({ id, section, published, routine_slug }) =>
     (!query.has('id') || query.get('id') === `eq.${id}`)
     && (!query.has('section') || query.get('section') === `eq.${section}`)
@@ -185,6 +203,27 @@ try {
     if (!ready) await new Promise((resolve) => setTimeout(resolve, 250));
   }
   assert.ok(ready, 'Local Next.js server did not start. Run npm run build first.');
+
+  const search = (value, account) => check('/lab/search?' + new URLSearchParams({ q: value }), account);
+  const byBody = await search(sharedKeyword + ' 생활습관');
+  assert.equal(byBody.status, 200);
+  const byBodyHtml = await byBody.text();
+  assert.match(byBodyHtml, /<mark>라벤더<\/mark>/);
+  assert.match(byBodyHtml, /<mark>생활습관<\/mark>/);
+  assert.ok(byBodyHtml.includes(`href="/lab/articles/${postId}"`));
+  assert.match(byBodyHtml, /name="robots" content="noindex, follow"/);
+  assert.ok(byBodyHtml.includes('action="/lab/search"'));
+  assert.match(await (await search('3.5')).text(), /<mark>3\.5<\/mark>/);
+  assert.match(await (await search('라벤더 없는말')).text(), /검색 결과가 없어요/);
+  assert.match(await (await search('미공개 초안', admin)).text(), /검색 결과가 없어요/);
+  assert.match(await (await search('수면 루틴 본문')).text(), /href="\/lab\/store\/sleep"/);
+  hiddenMenu = 'store';
+  assert.match(await (await search('수면 루틴 본문')).text(), /검색 결과가 없어요/);
+  hiddenMenu = '';
+  assert.match(await (await search('***')).text(), /글자나 숫자/);
+  const literal = postSearchFilter(searchInput('쉼")').terms, ['rest']);
+  assert.ok(literal.includes('imatch.') && !literal.includes('쉼")'));
+  console.log('PASS accessible search form, title/body matching and highlighting, public results, hidden-menu exclusion and safe text filters');
 
   const memberLogin = await check('/lab/login');
   assert.equal(memberLogin.status, 200);
