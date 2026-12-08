@@ -1,11 +1,12 @@
 import { labPublicClient } from '../lib/lab';
 import { labPostId, labPreviewId, labUrl, publicLabSections } from '../lib/lab-seo';
 import { routines } from '../lib/routines';
+import { labHomePath } from '../lib/lab-host.mjs';
 
 export const dynamic = 'force-dynamic';
 
 export default async function sitemap() {
-  const paths = ['/lab', ...Object.keys(publicLabSections).map((key) => `/lab/${key}`),
+  const paths = [labHomePath, ...Object.keys(publicLabSections).map((key) => `/lab/${key}`),
     ...routines.map(({ slug }) => `/lab/store/${slug}`)];
   const db = labPublicClient();
   if (db) {

@@ -5,8 +5,9 @@ import RoutineCards from './routine-cards';
 import { previewArticles } from '../../lib/lab-articles';
 import { labHomeDescription, labHomeGraph, labHomeTitle, labMetadata } from '../../lib/lab-seo';
 import StructuredData from './structured-data';
+import { labHomePath } from '../../lib/lab-host.mjs';
 
-export const metadata = labMetadata({ path: '/lab', title: labHomeTitle, description: labHomeDescription });
+export const metadata = labMetadata({ path: labHomePath, title: labHomeTitle, description: labHomeDescription });
 
 function LabNews() {
   const url = process.env.LAB_KAKAO_CHANNEL_URL?.trim();
