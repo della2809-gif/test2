@@ -1,7 +1,7 @@
 import SectionCover from './section-cover';
 
-export default function SectionShell({ title, description, cover, children }) {
-  return <div className="lab-earth earth-section">
+export default function SectionShell({ title, description, cover, strip, className, children }) {
+  return <div className={`lab-earth earth-section${className ? ` ${className}` : ''}`}>
     <div className="earth-top">28데이즈랩 · 매일의 작은 실천</div>
     <section className={`earth-section-head${cover ? ' has-cover' : ''}`}>
       <div>
@@ -11,7 +11,9 @@ export default function SectionShell({ title, description, cover, children }) {
       </div>
       <SectionCover media={cover} />
     </section>
-    <div className="earth-strip" aria-hidden="true">SMALL ACTION <b>✦</b> EVERY DAY <b>✦</b> 28DAYSLAB</div>
+    <div className="earth-strip" aria-hidden="true">
+      {strip ?? <>SMALL ACTION <b>✦</b> EVERY DAY <b>✦</b> 28DAYSLAB</>}
+    </div>
     <div className="earth-section-content">{children}</div>
   </div>;
 }

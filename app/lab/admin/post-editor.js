@@ -17,7 +17,7 @@ export default function PostEditor({ section, post }) {
   const guide = writingGuides[section];
   const result = inspectWriting(title.trim(), body.trim(), section);
   const storePath = routineSlug ? `/lab/store/${routineSlug}` : '/lab/store';
-  const publishedPath = post?.published ? (store ? (post.routine_slug ? `/lab/store/${post.routine_slug}` : '/lab/store') : `/lab/${section}/${post.id}`) : null;
+  const publishedPath = post?.published ? (store ? (post.routine_slug ? `/lab/store/${post.routine_slug}` : null) : `/lab/${section}/${post.id}`) : null;
   const metadata = (!store || routineSlug) && labMetadata({
     path: store ? storePath : post ? `/lab/${section}/${post.id}` : `/lab/${section}`,
     title: title.trim() || '글 제목', description: result.description,
@@ -37,7 +37,7 @@ export default function PostEditor({ section, post }) {
       <div>
         <p className="admin-editor-intent">{guide.prompt}</p>
         {store && <label>공개할 루틴프로그램<select name="routine_slug" value={routineSlug} onChange={(e) => setRoutineSlug(e.target.value)}>
-          <option value="">일반 상품 · 스토어 목록만 표시</option>
+          <option value="">선택 안 함 · 스토어에서 표시하지 않음</option>
           {routines.map(({ slug, name }) => <option key={slug} value={slug}>{name}</option>)}
         </select></label>}
         <label>제목<input name="title" value={title} onChange={(e) => setTitle(e.target.value)} placeholder={guide.titleExample} maxLength={120} required /></label>
@@ -54,12 +54,12 @@ export default function PostEditor({ section, post }) {
 
       <aside className="admin-writing-guide" aria-label="SEO·AEO·GEO 작성 도우미">
         <h3>SEO·AEO·GEO 작성 도우미</h3>
-        <section className="admin-search-preview" aria-label={metadata ? '검색·공유 텍스트 미리보기' : '상품 카드 미리보기'}>
-          <h4>{metadata ? '검색·공유 텍스트 미리보기' : '스토어 상품 카드 미리보기'}</h4>
-          <small>{store ? `${labCanonicalOrigin}${storePath}` : publishedPath ? `${labCanonicalOrigin}${publishedPath}` : '게시하면 글 주소가 생성됩니다.'}</small>
+        <section className="admin-search-preview" aria-label={metadata ? '검색·공유 텍스트 미리보기' : '상품 내용 미리보기'}>
+          <h4>{metadata ? '검색·공유 텍스트 미리보기' : '스토어 상품 내용 미리보기'}</h4>
+          <small>{store ? (routineSlug ? `${labCanonicalOrigin}${storePath}` : '루틴 연결 전에는 공개 페이지에 표시되지 않습니다.') : publishedPath ? `${labCanonicalOrigin}${publishedPath}` : '게시하면 글 주소가 생성됩니다.'}</small>
           <strong>{metadata ? metadata.title : title.trim() || '상품 제목'}</strong>
           <p className={!metadata ? 'lab-copy' : undefined}>{metadata ? metadata.description || '본문을 입력하면 검색 설명이 표시됩니다.' : body.trim() || '상품 소개를 입력해 주세요.'}</p>
-          <p className="admin-editor-hint">{store && routineSlug ? '게시하면 이 루틴 상세에 제목·본문과 구매 링크가 표시됩니다.' : store ? '개별 검색 페이지가 없는 상품은 스토어 목록에 표시됩니다.' :
+          <p className="admin-editor-hint">{store && routineSlug ? '게시하면 이 루틴 상세에 제목·본문과 구매 링크가 표시됩니다.' : store ? '스토어에는 네 프로그램 카드만 표시됩니다. 방문자에게 글을 보여주려면 루틴을 연결해 주세요.' :
             '현재 사이트가 제공하는 제목과 설명입니다. 검색 서비스는 실제 표시 문구를 바꿀 수 있습니다.'}</p>
         </section>
         <h4>입력한 글에서 확인한 항목</h4>

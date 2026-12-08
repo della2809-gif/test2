@@ -119,7 +119,7 @@ try {
   for (const [category, marker] of [
     ['articles', '검색·공유 텍스트 미리보기'],
     ['challenges', '검색·공유 텍스트 미리보기'],
-    ['store', '스토어 상품 카드 미리보기'],
+    ['store', '스토어 상품 내용 미리보기'],
   ]) {
     const res = await check(`/lab/admin?view=${category}&new=1`, admin);
     assert.equal(res.status, 200);
@@ -230,7 +230,18 @@ try {
     assert.ok(!otherHtml.includes(sleepBody) && !otherHtml.includes(draftRoutineBody), 'Unrelated and draft bodies must not appear');
     assert.ok(!otherHtml.includes(sleepCheckout) && !otherHtml.includes('test-draft-checkout'), 'Unrelated and draft checkout links must not appear');
   }
-  console.log('PASS assigned store post and checkout appear only on the linked public routine page');
+  const catalog = await check('/lab/store');
+  assert.equal(catalog.status, 200);
+  const catalogHtml = await catalog.text();
+  for (const slug of ['sleep', 'meal', 'gut', 'rest']) assert.ok(catalogHtml.includes(`href="/lab/store/${slug}"`));
+  for (const hidden of [sleepPostTitle, sleepBody, sleepCheckout, '28 DAYS / 01']) assert.ok(!catalogHtml.includes(hidden));
+  assert.match(catalogHtml, /<h1[^>]*>28일 프로그램<\/h1>/);
+  assert.ok(catalogHtml.includes('class="earth-section-head"'));
+  assert.ok(catalogHtml.includes('class="earth-strip"') && catalogHtml.includes('28DaysFit Program'));
+  assert.ok(catalogHtml.includes('class="lab-article-list lab-store-programs"'));
+  const catalogText = catalogHtml.replace(/<!--.*?-->/gs, '');
+  for (const name of ['수면리듬', '식사편안', '장리듬', '쉼과회복']) assert.ok(catalogText.includes(`${name} 프로그램</h2>`));
+  console.log('PASS store catalog shows four program cards; detail retains linked post and checkout');
 } finally {
   if (app && app.exitCode === null) {
     const closed = once(app, 'exit');
