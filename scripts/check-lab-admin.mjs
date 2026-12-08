@@ -116,6 +116,27 @@ try {
   }
   assert.ok(ready, 'Local Next.js server did not start. Run npm run build first.');
 
+  const memberLogin = await check('/lab/login');
+  assert.equal(memberLogin.status, 200);
+  const memberLoginHtml = await memberLogin.text();
+  const loginAction = memberLoginHtml.match(/name="(\$ACTION_ID_[a-f\d]+)"/)?.[1];
+  assert.ok(loginAction, 'Missing member login form action');
+  const loginForm = new FormData();
+  loginForm.set(loginAction, '');
+  const loginStart = await check('/lab/login', null, { method: 'POST', body: loginForm, headers: { Origin: origin } });
+  assert.equal(loginStart.status, 303);
+  const loginTarget = new URL(loginStart.headers.get('location'));
+  assert.equal(loginTarget.origin, `http://${host}:${dbPort}`);
+  assert.equal(loginTarget.pathname, '/auth/v1/authorize');
+  assert.equal(loginTarget.searchParams.get('provider'), 'kakao');
+  assert.equal(loginTarget.searchParams.get('redirect_to'), `${origin}/lab/auth/callback`);
+  assert.deepEqual(loginTarget.searchParams.getAll('scope'), ['']);
+  assert.ok(!loginTarget.searchParams.has('scopes'), 'Do not append default Kakao consent items');
+  assert.equal(loginTarget.searchParams.get('code_challenge_method'), 's256');
+  assert.ok(loginTarget.searchParams.get('code_challenge'));
+  assert.ok(loginStart.headers.getSetCookie().some((cookie) => cookie.startsWith('sb-127-auth-token-code-verifier=')));
+  console.log('PASS member Kakao login requests no additional scopes and retains PKCE');
+
   for (const [category, marker] of [
     ['articles', '검색·공유 텍스트 미리보기'],
     ['challenges', '검색·공유 텍스트 미리보기'],

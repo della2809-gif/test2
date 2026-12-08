@@ -15,7 +15,14 @@ export async function startLabLogin() {
   if (!origin || !labPublicClient()) done('/lab/login', 'setup');
   const supabase = await authClient({ writable: true });
   const { data, error } = await supabase.auth.signInWithOAuth({
-    provider: 'kakao', options: { redirectTo: new URL('/lab/auth/callback', origin).href, skipBrowserRedirect: true },
+    provider: 'kakao',
+    options: {
+      redirectTo: new URL('/lab/auth/callback', origin).href,
+      skipBrowserRedirect: true,
+      // `scopes` adds to Supabase's defaults; the OAuth `scope` parameter replaces them.
+      // With no Kakao profile consent items enabled, login uses only the account ID.
+      queryParams: { scope: '' },
+    },
   });
   if (error || !data.url) done('/lab/login', 'failed');
   redirect(data.url);
