@@ -1,0 +1,6 @@
+.lab-admin .admin-member-table { width: 100%; border-collapse: collapse; }
+.lab-admin .admin-member-table th,
+.lab-admin .admin-member-table td { text-align: left; padding: 12px 8px; border-top: 1px solid #dae3de; }
+.lab-admin .admin-member-table td:first-child { overflow-wrap: anywhere; }
+.lab-admin .admin-member-pages { display: flex; flex-wrap: wrap; gap: 16px; margin-block-start: 12px; }
+.lab-admin .admin-member-pages a { display: inline-flex; align-items: center; min-height: 44px; }

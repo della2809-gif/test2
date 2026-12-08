@@ -6,6 +6,7 @@ import SectionCover from '../section-cover';
 import { labSignOut, saveMenu, saveRoutineCheckout } from '../actions';
 import { labPostId } from '../../../lib/lab-seo';
 import PostEditor from './post-editor';
+import MemberList from './member-list';
 import './editor.css';
 
 const messages = new Map([
@@ -17,7 +18,7 @@ const messages = new Map([
 
 const views = new Map([
   ['overview', '대시보드'], ['menu', '메뉴 관리'], ['articles', '아티클'],
-  ['challenges', '챌린지'], ['store', '스토어'], ['notes', '마이노트'],
+  ['challenges', '챌린지'], ['store', '스토어'], ['members', '회원 관리'], ['notes', '마이노트'],
 ]);
 
 function adminHref(view) {
@@ -93,6 +94,7 @@ export default async function Admin({ searchParams }) {
           <div className="admin-editor-links">{contentViews.map((key) =>
             <a key={key} href={`${adminHref(key)}&new=1#editor`}>{views.get(key)} 작성 ↗</a>)}</div>
         </section>
+        <section className="lab-panel"><h2>회원 관리</h2><a href={adminHref('members')}>가입 회원 보기 ↗</a></section>
         {(menuError || postError) && <p role="alert">일부 운영 정보를 불러오지 못했습니다.</p>}
         <div className="admin-metrics">
           <a href={adminHref('menu')}><span>표시 중인 메뉴</span><strong>{menu?.filter((item) => item.visible).length ?? '—'}</strong></a>
@@ -148,8 +150,11 @@ export default async function Admin({ searchParams }) {
           <span>{post.title}</span><span className="admin-status" data-published={post.published}>{post.published ? '공개' : '초안'}</span>
         </a>)}
       </>}
+      {view === 'members' && <MemberList supabase={session.supabase} before={params.before} member={params.member} />}
       {view === 'notes' && <section className="lab-panel">
-        <h2>회원 개인 기록</h2><p>마이노트는 작성한 회원만 볼 수 있습니다.</p><a href="/lab/notes">내 마이노트 열기 ↗</a>
+        <h2>회원 개인 기록</h2><p>마이노트는 작성한 회원만 볼 수 있습니다.</p>
+        <div className="admin-editor-links"><a href="/lab/notes">내 마이노트 열기 ↗</a>
+          <a href={adminHref('members')}>가입 회원 목록 ↗</a></div>
       </section>}
     </section>
   </div>;

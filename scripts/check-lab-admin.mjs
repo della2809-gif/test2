@@ -41,17 +41,41 @@ const accounts = ['admin', 'member'].map((role, i) => {
   })}` };
 });
 const [admin, member] = accounts;
+const oauthAdmin = (() => {
+  const user = { ...admin.user, app_metadata: { provider: 'kakao' } };
+  const exp = Math.floor(Date.now() / 1000) + 3600;
+  const token = `${encode({ alg: 'HS256', typ: 'JWT' })}.${encode({ sub: user.id, exp, amr: [{ method: 'oauth' }] })}.Zml4dHVyZQ`;
+  return { role: 'oauthAdmin', user, token, cookie: `sb-127-auth-token=base64-${encode({
+    access_token: token, refresh_token: 'fixture', expires_at: exp, user,
+  })}` };
+})();
+const memberRows = Array.from({ length: 51 }, (_, index) => ({
+  member_id: `33000000-0000-4000-8000-${String(51 - index).padStart(12, '0')}`,
+  joined_at: '2026-12-08T12:00:00.123456+00:00',
+  email: 'must-not-render@example.test',
+}));
+const memberRequests = [];
 const writes = [];
 
 async function fixture(req, res) {
   const { pathname, searchParams: query } = new URL(req.url, `http://${host}`);
-  const current = accounts.find(({ token }) => req.headers.authorization === `Bearer ${token}`);
+  const current = [...accounts, oauthAdmin].find(({ token }) => req.headers.authorization === `Bearer ${token}`);
   const send = (data, status = 200) => {
     res.writeHead(status, { 'Content-Type': 'application/json' });
     res.end(JSON.stringify(data));
   };
   if (pathname === '/auth/v1/user') return current ? send(current.user) : send({ message: 'Not authenticated' }, 401);
   if (pathname === '/rest/v1/lab_admins') return send(current?.role === 'admin' ? [{ user_id: current.user.id }] : []);
+  if (pathname === '/rest/v1/rpc/lab_list_members') {
+    let body = '';
+    for await (const chunk of req) body += chunk;
+    const cursor = JSON.parse(body);
+    memberRequests.push({ role: current?.role, cursor });
+    if (current?.role !== 'admin') return send({ code: '42501' }, 403);
+    const remaining = cursor.before_member_id
+      ? memberRows.filter(({ member_id }) => member_id < cursor.before_member_id) : memberRows;
+    return send(remaining);
+  }
   if (pathname !== '/rest/v1/lab_posts') return send([]);
   const matchingRows = rows.filter(({ id, section, published, routine_slug }) =>
     (!query.has('id') || query.get('id') === `eq.${id}`)
@@ -136,6 +160,32 @@ try {
   assert.ok(loginTarget.searchParams.get('code_challenge'));
   assert.ok(loginStart.headers.getSetCookie().some((cookie) => cookie.startsWith('sb-127-auth-token-code-verifier=')));
   console.log('PASS member Kakao login requests no additional scopes and retains PKCE');
+
+  const memberAdminPath = '/lab/admin?view=members';
+  for (const account of [null, member, oauthAdmin]) {
+    const denied = await check(memberAdminPath, account);
+    assert.equal(denied.status, 307);
+    assert.equal(denied.headers.get('location'), '/lab/login?target=admin');
+    assert.ok(!(await denied.text()).includes(memberRows[0].member_id));
+  }
+  assert.deepEqual(memberRequests, [], 'Non-admin views must not query the member list');
+  const membersFirst = await check(memberAdminPath, admin);
+  assert.equal(membersFirst.status, 200);
+  assert.match(membersFirst.headers.get('cache-control'), /no-store/);
+  const membersFirstHtml = await membersFirst.text();
+  assert.ok(membersFirstHtml.includes('가입 회원 목록') && membersFirstHtml.includes(memberRows[0].member_id));
+  assert.ok(!membersFirstHtml.includes(memberRows.at(-1).member_id));
+  assert.ok(!membersFirstHtml.includes(memberRows[0].email));
+  const nextMemberUrl = membersFirstHtml.match(/href="([^"]+)">다음 50명/)?.[1].replaceAll('&amp;', '&');
+  assert.ok(nextMemberUrl, 'The first 50 members must link to the next page');
+  const membersNext = await check(nextMemberUrl, admin);
+  assert.equal(membersNext.status, 200);
+  const membersNextHtml = await membersNext.text();
+  assert.ok(membersNextHtml.includes(memberRows.at(-1).member_id) && !membersNextHtml.includes('다음 50명'));
+  assert.deepEqual(memberRequests, [{ role: 'admin', cursor: {} }, {
+    role: 'admin', cursor: { before_joined_at: memberRows[49].joined_at, before_member_id: memberRows[49].member_id },
+  }]);
+  console.log('PASS password admin can read paginated member metadata; non-admin and OAuth sessions denied');
 
   for (const [category, marker] of [
     ['articles', '검색·공유 텍스트 미리보기'],
