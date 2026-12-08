@@ -46,7 +46,7 @@ export default async function LabHome() {
     ]) : [{}, null],
     store ? routineImages(db) : null,
   ]);
-  return <div className="lab-earth">
+  return <div className="lab-earth lab-home">
     <StructuredData nodes={labHomeGraph()} />
     <div className="earth-top">28데이즈랩 · 매일의 작은 실천</div>
     <section className="earth-hero">

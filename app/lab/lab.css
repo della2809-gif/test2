@@ -59,6 +59,28 @@ body:has(.lab-earth) { background: #f5f4ee; color: #111; }
 .earth-visual > span { display: grid; place-content: center; text-align: center; position: absolute; top: 20px; right: 18px; width: 78px; aspect-ratio: 1; border-radius: 100%; background: var(--earth-blue); color: white; line-height: 1.1; font-weight: 850; transform: rotate(9deg); }
 .earth-strip { background: var(--earth-blue); color: white; text-align: center; padding: 12px 8px; font-weight: 850; transform: rotate(-1deg); }
 .earth-strip b { color: var(--earth-lime); }
+@media (min-width: 1000px) {
+  body:has(.lab-home) .shell {
+    width: min(1840px, calc(100% - clamp(64px, 8vw, 160px)));
+  }
+  .lab:has(> .lab-home) > header { padding-block: 12px; }
+  .lab-home .earth-hero {
+    grid-template-columns: minmax(0, 1.05fr) minmax(0, .95fr);
+    gap: clamp(28px, 5vw, 90px);
+    padding-block: clamp(22px, 4svh, 44px);
+  }
+  .lab .lab-home .earth-hero h1 {
+    font-size: clamp(2.5rem, min(5.4vw, 9svh), 5.4rem);
+    margin-block: 0;
+  }
+  .lab-home .earth-hero p { max-width: 48ch; margin-block: 16px; }
+  .lab-home .earth-visual { width: min(100%, 680px); justify-self: end; }
+  .lab-home .earth-visual img {
+    height: clamp(310px, calc(100svh - 340px), 535px);
+    object-position: center 58%;
+  }
+  .lab-home .earth-links { padding-block: 26px 42px; }
+}
 .earth-links { padding-block: 42px; }
 .earth-links > div { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%,210px),1fr)); gap: 14px; }
 .earth-links a { display: grid; gap: 10px; padding: 18px; border: 1px solid #222; border-radius: 12px; color: #111; background: white; text-decoration: none; }
