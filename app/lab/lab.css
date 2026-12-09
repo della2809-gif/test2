@@ -39,6 +39,18 @@ body:has(.lab) .shell { width: min(1100px, 100% - 28px); margin: 0 auto; padding
 .lab-copy { white-space: pre-wrap; }
 .lab-inline-image { margin: 24px 0; }
 .lab-inline-image img { display: block; max-width: 100%; height: auto; margin-inline: auto; border-radius: 12px; }
+.lab-cover-actions { width: min(100%, 850px); margin-inline: auto; }
+.lab-detail-actions { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 8px; margin-block: 12px 18px; }
+.lab-bookmark-form { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 0; }
+.lab .lab-icon-action { display: inline-flex; align-items: center; justify-content: center; gap: 6px; width: auto; min-height: 44px; margin: 0; padding: 8px 14px; border-radius: 999px; background: #eaeae5; color: #111; font-size: .9rem; font-weight: 750; text-decoration: none; }
+.lab .lab-icon-action:hover, .lab .lab-icon-action[aria-pressed="true"] { background: #e0ffbe; }
+.lab-icon-action:focus-visible { outline: 2px solid #2965ff; outline-offset: 3px; }
+.lab-icon-action:disabled { opacity: .65; cursor: wait; }
+.lab-action-status { color: #41433e; font-size: .85rem; }
+.lab .lab-share-url { width: 100%; min-width: 0; margin: 0; }
+.lab-favorites ul { display: grid; gap: 8px; margin: 0; padding: 0; list-style: none; }
+.lab-favorites li { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px 18px; border-top: 1px solid #d9ddce; padding-block: 8px; }
+.lab-favorites li > a { font-weight: 750; }
 .lab-cover { margin: 0 0 18px; border-radius: 12px; overflow: hidden; background: #e9ede8; }
 .lab-cover img, .lab-cover video { display: block; width: 100%; max-height: 500px; object-fit: contain; }
 body:has(.lab-earth) { background: #f5f4ee; color: #111; }

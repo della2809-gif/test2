@@ -22,4 +22,4 @@ export async function proxy(request) {
   return response;
 }
 
-export const config = { matcher: ['/lab/login', '/lab/admin', '/lab/notes'] };
+export const config = { matcher: ['/lab/login', '/lab/admin', '/lab/notes', '/lab/articles/:id'] };

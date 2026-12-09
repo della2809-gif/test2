@@ -4,13 +4,14 @@ import { labPublicClient, usanaLink } from '../../../../lib/lab';
 import { routines } from '../../../../lib/routines';
 import RoutineCards, { RoutineCard } from '../../routine-cards';
 import StructuredData from '../../structured-data';
-import { labBreadcrumbs, labMetadata, labWebPage } from '../../../../lib/lab-seo';
+import { labBreadcrumbs, labMetadata, labUrl, labWebPage } from '../../../../lib/lab-seo';
 import { articleSummary } from '../../../../lib/lab-writing';
 import { postImage } from '../../../../lib/lab-post-images';
 import { youtubeVideo } from '../../../../lib/lab-youtube.mjs';
 import YoutubePlayer from '../../youtube-player';
 import InlinePostImage from '../../inline-post-image';
 import { bodySegments } from '../../../../lib/lab-inline-images.mjs';
+import DetailActions from '../../detail-actions';
 
 const getPublishedRoutinePost = cache(async (slug) => {
   const db = labPublicClient();
@@ -42,6 +43,8 @@ export default async function RoutineDetail({ params }) {
   const checkoutUrl = usanaLink(post?.checkout_url) ?? usanaLink(checkout?.data?.checkout_url);
   const path = `/lab/store/${slug}`;
   const trail = [['28일 루틴프로그램', '/lab/store'], [routine.name, path]];
+  const video = youtubeVideo(post?.youtube_id);
+  const actions = <DetailActions url={labUrl(path)} title={post?.title ?? routine.name} />;
   return <article className="routine-section routine-detail">
     <StructuredData nodes={[
       labWebPage({ path, title: post?.title ?? routine.name, description: post ? articleSummary(post.body) : routine.description, trail }),
@@ -50,9 +53,12 @@ export default async function RoutineDetail({ params }) {
     <a className="routine-back" href="/lab/store">← 프로그램 목록</a>
     <p className="routine-kicker">28일 루틴프로그램</p>
     <div className="routine-detail-grid" style={post ? { alignItems: 'start' } : undefined}>
-      <RoutineCard routine={routine} cover image={postImage(post)} />
+      {video ? <RoutineCard routine={routine} cover image={postImage(post)} /> : <div>
+        <RoutineCard routine={routine} cover image={postImage(post)} />{actions}
+      </div>}
       <div className="routine-info">
-        {post ? <><h2>{post.title}</h2><YoutubePlayer video={youtubeVideo(post.youtube_id)} title={post.title} />
+        {post ? <><h2>{post.title}</h2><YoutubePlayer video={video} title={post.title} />
+          {video && actions}
           {bodySegments(post.body).map((part) => part.path ? <InlinePostImage key={part.start} {...part} />
             : part.text.trim() && <p className="lab-copy" key={part.start}>{part.text.trim()}</p>)}</> : <>
         <h2>작은 실천으로 채우는 28일</h2>
@@ -61,9 +67,9 @@ export default async function RoutineDetail({ params }) {
         <ol>{routine.steps.map((step) => <li key={step}>{step}</li>)}</ol>
         </>}
         <div className="routine-notice">
-          {checkoutUrl ? <a className="routine-purchase" href={checkoutUrl}>프로그램 구매하기 ↗</a> :
+          {checkoutUrl ? <a className="routine-purchase" href={checkoutUrl} target="_blank" rel="noopener noreferrer">프로그램 구매하기 ↗</a> :
             <button className="routine-purchase" type="button" disabled>프로그램 구매하기</button>}
-          <p>{checkoutUrl ? '유사나 공식 사이트에서 결제합니다.' : '유사나 구매 링크를 준비 중입니다.'}</p>
+          <p>{checkoutUrl ? '유사나 공식 사이트가 새 탭에서 열립니다.' : '유사나 구매 링크를 준비 중입니다.'}</p>
         </div>
       </div>
     </div>

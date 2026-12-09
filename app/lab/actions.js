@@ -1,6 +1,7 @@
 'use server';
 
 import { redirect } from 'next/navigation';
+import { cookies } from 'next/headers';
 import { revalidatePath } from 'next/cache';
 import { authClient } from '../../lib/supabase';
 import { routines } from '../../lib/routines';
@@ -8,14 +9,22 @@ import { isPostImageName, postImageBucket, postImageFiles, postImageMaxBytes } f
 import { inlineImages, maxInlineImages, maxPostBody } from '../../lib/lab-inline-images.mjs';
 import { youtubeIdFromUrl } from '../../lib/lab-youtube.mjs';
 import { labAdmin, labOrigin, labPublicClient, labSession, mediaBucket, mediaExtensions, sections, usanaLink } from '../../lib/lab';
+import { bookmarkArticlePath, bookmarkReturnCookie } from '../../lib/lab-bookmark-return';
 
 const field = (form, key) => String(form.get(key) ?? '').trim();
 const uuid = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
 const done = (path, result) => redirect(`${path}${path.includes('?') ? '&' : '?'}result=${result}`);
 
-export async function startLabLogin() {
+export async function startLabLogin(form) {
   const origin = labOrigin();
   if (!origin || !labPublicClient()) done('/lab/login', 'setup');
+  const article = field(form, 'article');
+  const jar = await cookies();
+  if (bookmarkArticlePath(article)) {
+    jar.set(bookmarkReturnCookie, article, { httpOnly: true, sameSite: 'lax', secure: origin.startsWith('https:'), path: '/lab', maxAge: 600 });
+  } else {
+    jar.set(bookmarkReturnCookie, '', { path: '/lab', maxAge: 0 });
+  }
   const supabase = await authClient({ writable: true });
   const { data, error } = await supabase.auth.signInWithOAuth({
     provider: 'kakao',
@@ -29,6 +38,25 @@ export async function startLabLogin() {
   });
   if (error || !data.url) done('/lab/login', 'failed');
   redirect(data.url);
+}
+
+export async function setArticleBookmark(_state, form) {
+  const id = field(form, 'post_id').toLowerCase();
+  const path = bookmarkArticlePath(id);
+  const intent = field(form, 'intent');
+  if (!path || !['save', 'remove'].includes(intent)) return { message: '저장할 아티클을 확인해 주세요.' };
+  const session = await labSession(true);
+  if (!session) redirect(`/lab/login?article=${id}`);
+
+  const table = session.supabase.from('lab_article_bookmarks');
+  const saved = intent === 'save';
+  const { error } = saved ? await table.upsert({ user_id: session.user.id, post_id: id },
+    { onConflict: 'user_id,post_id', ignoreDuplicates: true })
+    : await table.delete().eq('user_id', session.user.id).eq('post_id', id);
+  if (error) return { message: '즐겨찾기를 변경하지 못했어요. 잠시 후 다시 시도해 주세요.' };
+  revalidatePath('/lab/notes');
+  revalidatePath(path);
+  return { saved, message: saved ? '마이노트에 저장했어요.' : '즐겨찾기에서 뺐어요.' };
 }
 
 export async function startAdminLogin(form) {

@@ -8,6 +8,7 @@ import { deleteNote, labSignOut, saveNote } from '../actions';
 import { labBreadcrumbs, labMetadata, labWebPage, privateLabRobots, publicLabSections } from '../../../lib/lab-seo';
 import StructuredData from '../structured-data';
 import { routineImages } from '../../../lib/lab-routine-images';
+import { ArticleBookmark } from '../detail-actions';
 
 export async function generateMetadata({ params }) {
   const { section } = await params;
@@ -24,12 +25,23 @@ const introductions = {
 async function Notes({ result, cover }) {
   const session = await labSession();
   if (!session) redirect('/lab/login');
-  const [{ data, error }, role] = await Promise.all([
+  const [{ data, error }, role, favorites] = await Promise.all([
     session.supabase.from('lab_notes').select('id,body,created_at').eq('user_id', session.user.id).order('created_at', { ascending: false }),
     labAdmin(session),
+    session.supabase.from('lab_article_bookmarks')
+      .select('post_id,post:lab_posts!inner(title)').eq('user_id', session.user.id)
+      .eq('post.section', 'articles').eq('post.published', true).order('saved_at', { ascending: false }).order('post_id'),
   ]);
   return <SectionShell title="마이노트" description="나만 볼 수 있는 기록을 남겨 보세요." cover={cover}>
     {role === 'admin' && <p><a href="/lab/admin">관리자 열기</a></p>}
+    <section className="lab-panel lab-favorites" aria-labelledby="lab-favorites-title">
+      <h2 id="lab-favorites-title">아티클 즐겨찾기</h2>
+      {favorites.error ? <p role="alert">즐겨찾기를 불러오지 못했어요. 잠시 후 다시 시도해 주세요.</p>
+        : favorites.data?.length ? <ul>{favorites.data.map(({ post_id, post }) => <li key={post_id}>
+          <a href={`/lab/articles/${post_id}`}>{post.title}</a>
+          <ArticleBookmark id={post_id} saved removeOnly />
+        </li>)}</ul> : <p>아티클에서 저장을 누르면 여기에 모아볼 수 있어요.</p>}
+    </section>
     {result && <p role="status">{result === 'saved' ? '노트를 저장했습니다.' : result === 'deleted' ? '노트를 삭제했습니다.' : '요청을 완료하지 못했습니다.'}</p>}
     {error ? <p role="alert">노트를 불러오지 못했습니다.</p> : <>
       <form className="lab-panel" action={saveNote}>

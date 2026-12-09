@@ -85,6 +85,7 @@ const memberRows = Array.from({ length: 51 }, (_, index) => ({
 }));
 const memberRequests = [];
 const writes = [];
+const bookmarks = new Map();
 
 async function fixture(req, res) {
   const { pathname, searchParams: query } = new URL(req.url, `http://${host}`);
@@ -94,6 +95,34 @@ async function fixture(req, res) {
     res.end(JSON.stringify(data));
   };
   if (pathname === '/auth/v1/user') return current ? send(current.user) : send({ message: 'Not authenticated' }, 401);
+  if (pathname === '/auth/v1/token' && query.get('grant_type') === 'pkce') {
+    return send({ access_token: member.token, refresh_token: 'fixture', expires_in: 3600, token_type: 'bearer', user: member.user });
+  }
+  if (pathname === '/rest/v1/lab_article_bookmarks') {
+    if (!current) return send({ code: '42501' }, 403);
+    const list = bookmarks.get(current.user.id) ?? new Set();
+    if (req.method === 'POST') {
+      let body = '';
+      for await (const chunk of req) body += chunk;
+      const record = JSON.parse(body);
+      if (record.user_id !== current.user.id || !rows.some((row) => row.id === record.post_id && row.section === 'articles' && row.published)) {
+        return send({ code: '42501' }, 403);
+      }
+      list.add(record.post_id);
+      bookmarks.set(current.user.id, list);
+      return send([], 201);
+    }
+    assert.equal(query.get('user_id'), 'eq.' + current.user.id);
+    if (req.method === 'DELETE') {
+      list.delete(query.get('post_id').slice(3));
+      return send([]);
+    }
+    if (query.get('select') === 'post_id') return send([...list].filter((id) => query.get('post_id') === 'eq.' + id).map((post_id) => ({ post_id })));
+    assert.equal(query.get('post.section'), 'eq.articles');
+    assert.equal(query.get('post.published'), 'eq.true');
+    return send(rows.filter((row) => list.has(row.id) && row.published && row.section === 'articles')
+      .map((row) => ({ post_id: row.id, post: { title: row.title } })));
+  }
   if (pathname === '/rest/v1/lab_admins') return send(current?.role === 'admin' ? [{ user_id: current.user.id }] : []);
   if (pathname === '/rest/v1/lab_menu') return send([
     { id: 'articles', section: 'articles', label: '아티클' }, { id: 'challenges', section: 'challenges', label: '챌린지' },
@@ -252,6 +281,59 @@ try {
   assert.ok(loginTarget.searchParams.get('code_challenge'));
   assert.ok(loginStart.headers.getSetCookie().some((cookie) => cookie.startsWith('sb-127-auth-token-code-verifier=')));
   console.log('PASS member Kakao login requests no additional scopes and retains PKCE');
+
+  const articlePath = `/lab/articles/${postId}`;
+  const guestArticle = await (await check(articlePath)).text();
+  assert.match(guestArticle, /class="lab-detail-actions"/);
+  assert.ok(guestArticle.includes(`/lab/login?article=${postId}`));
+  const forBookmark = await (await check(`/lab/login?article=${postId}`)).text();
+  assert.ok(forBookmark.includes('로그인 후 읽던 글로 돌아옵니다'));
+  const bookmarkLogin = new FormData();
+  bookmarkLogin.set(loginAction, '');
+  bookmarkLogin.set('article', postId);
+  const redirectToProvider = await check('/lab/login', null, { method: 'POST', body: bookmarkLogin, headers: { Origin: origin } });
+  assert.equal(redirectToProvider.status, 303);
+  const oauthCookies = redirectToProvider.headers.getSetCookie();
+  assert.ok(oauthCookies.some((cookie) => cookie.startsWith('lab-bookmark-return=' + postId)));
+  const callback = await check('/lab/auth/callback?code=fixture', null, { headers: { cookie: oauthCookies
+    .filter((cookie) => /^(lab-bookmark-return|sb-127-auth-token-code-verifier)=/.test(cookie)).map((cookie) => cookie.split(';')[0]).join('; ') } });
+  assert.equal(new URL(callback.headers.get('location'), origin).pathname, articlePath);
+  assert.match(callback.headers.getSetCookie().join(';'), /lab-bookmark-return=;/);
+
+  const notes = '/lab/notes';
+  assert.equal((await check(notes)).headers.get('location'), '/lab/login');
+  assert.match(await (await check(notes, member)).text(), /아티클 즐겨찾기/);
+  const memberArticle = await (await check(articlePath, member)).text();
+  const formForBookmark = memberArticle.match(/<form\b[^>]*class="lab-bookmark-form"[^>]*>[\s\S]*?<\/form>/)?.[0];
+  assert.ok(formForBookmark);
+  assert.match(formForBookmark, /aria-pressed="false"/);
+  const sendBookmark = (account, intent, id = postId) => {
+    const data = new FormData();
+    for (const [tag] of formForBookmark.matchAll(/<input\b[^>]*>/g)) {
+      const name = tag.match(/\bname="(\$ACTION_[^"]+)"/)?.[1];
+      const value = tag.match(/\bvalue="([^"]*)"/)?.[1] ?? '';
+      if (name) data.append(name, value.replace(/&quot;|&amp;|&#x27;|&lt;|&gt;/g,
+        (entity) => ({ '&quot;': '"', '&amp;': '&', '&#x27;': "'", '&lt;': '<', '&gt;': '>' })[entity]));
+    }
+    assert.ok([...data].length);
+    data.set('post_id', id);
+    data.set('intent', intent);
+    return check(articlePath, account, { method: 'POST', body: data, headers: { Origin: origin } });
+  };
+  assert.equal(bookmarks.size, 0);
+  assert.match(await (await sendBookmark(member, 'save', challengeId)).text(), /즐겨찾기를 변경하지 못했어요/);
+  assert.equal((await sendBookmark(member, 'save')).status, 200);
+  assert.equal((await sendBookmark(member, 'save')).status, 200);
+  assert.equal(bookmarks.get(member.user.id).size, 1);
+  assert.match(await (await check(articlePath, member)).text(), /aria-pressed="true"/);
+  assert.ok((await (await check(notes, member)).text()).includes(seededTitle));
+  assert.ok(!(await (await check(notes, admin)).text()).includes(seededTitle));
+  rows[0].published = false;
+  assert.ok(!(await (await check(notes, member)).text()).includes(seededTitle));
+  rows[0].published = true;
+  assert.equal((await sendBookmark(member, 'remove')).status, 200);
+  assert.ok(!(await (await check(notes, member)).text()).includes(seededTitle));
+  console.log('PASS guest share and login return, member-only private bookmarks, duplicate protection, unpublishing and removal');
 
   const memberAdminPath = '/lab/admin?view=members';
   for (const account of [null, member, oauthAdmin]) {
@@ -447,6 +529,9 @@ try {
   assert.ok(sleepHtml.includes(youtubeVideo(sleepVideoId).embed.replaceAll('&', '&amp;')));
   assert.ok(!sleepHtml.includes('YouTube에서 보기'));
   assert.ok(sleepHtml.includes(`href="${sleepCheckout}"`), 'The published post checkout is linked');
+  assert.ok(sleepHtml.includes(`href="${sleepCheckout}" target="_blank" rel="noopener noreferrer"`));
+  assert.match(sleepHtml, /class="lab-detail-actions"/);
+  assert.doesNotMatch(sleepHtml, /lab-bookmark-form/);
   for (const slug of ['meal', 'rest']) {
     const otherPage = await check(`/lab/store/${slug}`);
     assert.equal(otherPage.status, 200);
