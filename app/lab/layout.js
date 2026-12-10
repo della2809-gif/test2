@@ -16,8 +16,8 @@ export default async function LabLayout({ children }) {
     </header>
     {children}
     <footer className="lab-footer">
-      <div className="lab-footer-brand"><a href={labHomePath}>28DAYSLAB</a><small>© {new Date().getFullYear()} 28DAYSLAB</small></div>
-      <nav aria-label="하단 메뉴"><a href="/lab/admin">관리자</a></nav>
+      <div className="lab-footer-brand"><a href={labHomePath}>@28DAYSLAB</a><small>© {new Date().getFullYear()} 28DAYSLAB</small></div>
+      <nav aria-label="하단 메뉴"><a href="/lab/admin">admin</a></nav>
     </footer>
   </div>;
 }

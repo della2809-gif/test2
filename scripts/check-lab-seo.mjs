@@ -110,6 +110,8 @@ const checks = {
       assert.ok(home.includes(marker), 'Missing Lab home content: ' + marker);
     }
     assert.match(home, /<a class="lab-logo" href="\/">/);
+    assert.match(home, /class="lab-footer-brand"><a href="\/">@28DAYSLAB<\/a>/);
+    assert.match(home, /<a href="\/lab\/admin">admin<\/a>/);
     assert.ok(!home.includes('지구랩 홈'));
     const landing = await load('/index.html');
     assert.equal(landing.response.status, 308);
